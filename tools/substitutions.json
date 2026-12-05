@@ -1,6 +1,12 @@
 {
   "substitutions": [
     {
+      "files": "^skills/no-prose/SKILL\\.md$",
+      "pattern": "`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/**`, `.cursor/skills/**`, and architecture or spec docs",
+      "replacement": "`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, every other instruction, rule, or skill file a harness used in the repo loads (such as `AGENTS.override.md`, `.claude/rules/`, `.agents/rules/`, `.kiro/steering/`, `.devin/rules/`, and each harness's skills directory), and architecture or spec docs",
+      "rationale": "harness-specific instruction files. Each harness loads its own set of root files and rule and skill directories, and the set changes between releases, so the audit covers whatever every agent working in the repo loads, with paths as examples rather than a list that goes stale."
+    },
+    {
       "pattern": "`/deslop` from the `cursor-team-kit` plugin",
       "replacement": "`/deslop`",
       "rationale": "the port ships deslop as one of its own skills"
