@@ -1,0 +1,1 @@
+When T3 Code orchestration tools (`delegate_task`) are available, follow T3's orchestration rules using these role targets (read `references/t3-tools.md` in full, never truncate skills or references with `head`/`tail`). For native `spawn_agent`/`Agent`, always pass an explicit `model` and reasoning effort; never omit `model` and silently inherit a heavier parent model:

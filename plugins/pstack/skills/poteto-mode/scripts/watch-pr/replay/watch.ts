@@ -55,7 +55,18 @@ if (!owner || !repo || !pr || !head) {
   process.exit(64);
 }
 // The upstream corpus records CI and does not include review activity.
-const target = ["--owner", owner, "--repo", repo, "--pr", pr, "--head", head, "--settle", "0"];
+const target = [
+  "--owner",
+  owner,
+  "--repo",
+  repo,
+  "--pr",
+  pr,
+  "--head",
+  head,
+  "--settle",
+  "0",
+];
 const status = await pass(
   [...target, "--status-only", "--max-query-errors", "1"],
   0

@@ -260,6 +260,8 @@ describe("sheet reader enrolment", () => {
   test("the exempt readers are the ones listed here, each with its reason", () => {
     const exempt = declared.filter((reader) => reader.exempt !== undefined);
     expect(exempt.map((reader) => `${reader.runtime}: ${reader.file}`)).toEqual([
+      `Codex: ${PLUGIN}/hooks/codex-pre-tool-use.sh`,
+      `Codex: ${PLUGIN}/hooks/codex-pre-tool-use.ps1`,
       `GitHub Copilot: ${PLUGIN}/hooks/pre-tool-use.sh`,
       `GitHub Copilot: ${PLUGIN}/skills/setup-pstack/scripts/check-sheet.sh`,
     ]);

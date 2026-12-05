@@ -114,7 +114,20 @@ fi
 
 t3_sheet="${XDG_CONFIG_HOME:-$HOME/.config}/t3-pstack/models.md"
 
+is_t3_session() {
+  if [ -n "${T3CODE_THREAD_ID:-}" ] || [ -n "${T3_ACP_MCP_ENDPOINT:-}" ] ||
+    [ "${CLAUDE_CODE_ENTRYPOINT:-}" = t3-code ] ||
+    [ "${CODEX_INTERNAL_ORIGINATOR_OVERRIDE:-}" = 'T3 Code' ]; then
+    return 0
+  fi
+  case "${GEMINI_HOME:-}" in
+    */providers/antigravity/*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 print_t3_models() {
+  is_t3_session || return 0
   [ -f "$t3_sheet" ] && [ -r "$t3_sheet" ] || return 0
   t3_norm=$(sh "$reader" "$t3_sheet" 2>/dev/null) || return 0
   if printf '%s\n' "$t3_norm" | grep -qx 'session hook: off'; then
@@ -123,7 +136,8 @@ print_t3_models() {
   t3_roles=$(printf '%s\n' "$t3_norm" | grep -E '^[a-z][a-z ,-]*: ' | grep -v '^session hook: ' || true)
   [ -n "$t3_roles" ] || return 0
   printf '\n<T3_PSTACK_MODELS path="%s">\n' "$t3_sheet"
-  printf '%s\n' "When T3 Code orchestration tools (\`delegate_task\`) are available, follow T3's orchestration rules using these role targets (read \`references/t3-tools.md\` in full, never truncate skills or references with \`head\`/\`tail\`). For native \`spawn_agent\`/\`Agent\`, always pass an explicit \`model\` and reasoning effort; never omit \`model\` and silently inherit a heavier parent model:"
+  cat "$(dirname -- "$0")/session-start-t3-models.md"
+  printf '%s\n' "$t3_norm" | grep -E '^# (defaults|budget):' || true
   printf '%s\n' "$t3_roles"
   printf '%s\n' "</T3_PSTACK_MODELS>"
 }
@@ -177,10 +191,13 @@ fi
 
 if [ "$runtime" = kiro ]; then
   cat "$2/hooks/session-start-context.md"
+  if is_t3_session; then
     printf '\n%s%s%s\n' \
       "On Kiro, pstack's skills have bare names. \`pstack:<name>\` is the \`<name>\` skill, and \`/pstack:<name>\` is \`/<name>\`. \`<plugin root>\` is \`" \
       "$2" \
       "\`. Kiro reaches each skill through a link, so a skill's path does not lead there. T3's tools come from the \`t3-code\` MCP server, and Kiro can defer MCP tools. Load \`delegate_task\` and each other T3 tool with the tool-loading tool before its first call."
+    print_t3_models
+  fi
   exit 0
 fi
 

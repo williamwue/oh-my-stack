@@ -80,6 +80,8 @@ export const RUNTIMES = [
     sheetReaders: [
       { file: SESSION_START_SH, through: [READ_SHEET_SH], cases: "tests/session-hook.test.mjs" },
       { file: SESSION_START_PS1, cases: "tests/session-hook-windows.test.mjs" },
+      { file: `${PLUGIN}/hooks/codex-pre-tool-use.sh`, exempt: "checks for sheet presence only. tests/t3.test.mjs runs the dispatch guard" },
+      { file: `${PLUGIN}/hooks/codex-pre-tool-use.ps1`, exempt: "checks for sheet presence only. tests/t3.test.mjs covers its shell counterpart" },
     ],
     reflect: { folder: "`.agents/skills/<skill>/`", stated: "the repository's `.agents/skills/<skill>/` for a project copy" },
     checkModels: tierExamples("codex"),
