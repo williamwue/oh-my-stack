@@ -126,28 +126,71 @@ describe("T3 SessionStart model injection and Codex PreToolUse guard", () => {
     mkdirSync(sheetDir, { recursive: true });
     writeFileSync(
       join(sheetDir, "models.md"),
-      "# comment\nbug-fix: codex/gpt-6.2-sol reasoningEffort=high\njudgment and prose: antigravity/gemini-4-neon thought_level=high\nsession hook: on\n",
+      "# comment\n# defaults: 3\n# budget: small (low)\nbug-fix: codex/gpt-6.2-sol reasoningEffort=high\njudgment and prose: antigravity/gemini-4-neon thought_level=high\nsession hook: on\n",
     );
-    for (const runtime of ["codex", "claude"]) {
-      const r = spawnSync("sh", [sessionStartSh, runtime], {
-        env: { PATH: process.env.PATH, HOME: home, CLAUDE_PLUGIN_ROOT: pluginRoot },
+    for (const runtime of ["codex", "claude", "kiro"]) {
+      const r = spawnSync("sh", [sessionStartSh, runtime, pluginRoot], {
+        env: { PATH: process.env.PATH, HOME: home, CLAUDE_PLUGIN_ROOT: pluginRoot, T3CODE_THREAD_ID: "fixture" },
         encoding: "utf8",
       });
       expect(r.status).toBe(0);
       expect(r.stdout).toContain("<T3_PSTACK_MODELS");
       expect(r.stdout).toContain("bug-fix: codex/gpt-6.2-sol reasoningEffort=high");
       expect(r.stdout).toContain("judgment and prose: antigravity/gemini-4-neon thought_level=high");
+      expect(r.stdout).toContain("# defaults: 3");
+      expect(r.stdout).toContain("# budget: small (low)");
+      expect(r.stdout).not.toContain("# comment");
       expect(r.stdout).not.toContain("session hook: on");
     }
     const agy = spawnSync("sh", [sessionStartSh, "agy"], {
       cwd: pluginRoot,
-      env: { PATH: process.env.PATH, HOME: home },
+      env: { PATH: process.env.PATH, HOME: home, GEMINI_HOME: join(home, "providers/antigravity/fixture") },
       encoding: "utf8",
     });
     expect(agy.status).toBe(0);
     const parsed = JSON.parse(agy.stdout);
     expect(parsed.injectSteps[0].systemMessage.systemMessage).toContain("<T3_PSTACK_MODELS");
     expect(parsed.injectSteps[0].systemMessage.systemMessage).toContain("bug-fix: codex/gpt-6.2-sol reasoningEffort=high");
+  });
+
+  test("a plain Codex session keeps native routing without the T3 sheet", () => {
+    const home = tempHome();
+    const sheetDir = join(home, ".config/t3-pstack");
+    mkdirSync(sheetDir, { recursive: true });
+    writeFileSync(join(sheetDir, "models.md"), "bug-fix: codex/gpt-6.2-sol reasoningEffort=high\n");
+    const r = spawnSync("sh", [sessionStartSh, "codex"], {
+      env: { PATH: process.env.PATH, HOME: home, CLAUDE_PLUGIN_ROOT: pluginRoot },
+      encoding: "utf8",
+    });
+    expect(r.status).toBe(0);
+    expect(r.stdout.length).toBeGreaterThan(0);
+    expect(r.stdout).not.toContain("<T3_PSTACK_MODELS");
+    expect(r.stdout).not.toContain("codex/gpt-6.2-sol");
+  });
+
+  const powerShell = process.env.PSTACK_TEST_POWERSHELL ?? (process.platform === "win32" ? "powershell.exe" : undefined);
+  test.skipIf(!powerShell)("PowerShell keeps native Antigravity choices and adds the T3 role table", () => {
+    const home = tempHome();
+    const config = join(home, ".config");
+    const t3Dir = join(config, "t3-pstack");
+    const agyDir = join(home, ".gemini/config");
+    mkdirSync(t3Dir, { recursive: true });
+    mkdirSync(agyDir, { recursive: true });
+    writeFileSync(join(agyDir, "pstack-models.md"), "bug-fix: pro @high\nfeature, refactoring: unknown-model\n");
+    writeFileSync(join(t3Dir, "models.md"), "# budget: small (low)\nbug-fix: codex/gpt-6.2-sol reasoningEffort=high\n");
+    const r = spawnSync(powerShell, [
+      "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(pluginRoot, "hooks/session-start.ps1"), "agy",
+    ], {
+      env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: config, T3CODE_THREAD_ID: "fixture", PSTACK_SESSION_HOOK: "" },
+      encoding: "utf8",
+    });
+    expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
+    const context = JSON.parse(r.stdout).injectSteps[0].systemMessage.systemMessage;
+    expect(context).toContain("bug-fix: pro");
+    expect(context).toContain("feature, refactoring");
+    expect(context).not.toContain("unknown-model");
+    expect(context).toContain("# budget: small (low)");
+    expect(context).toContain("bug-fix: codex/gpt-6.2-sol reasoningEffort=high");
   });
 
   test("codex-pre-tool-use.sh denies spawn_agent without model when a model sheet exists", () => {

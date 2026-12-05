@@ -56,8 +56,44 @@ case "$runtime" in
     sheet="${XDG_CONFIG_HOME:-$HOME/.config}/muse/pstack-models.md"
     reader="${MUSE_PLUGIN_ROOT}/skills/setup-pstack/scripts/read-sheet.sh"
     ;;
+  vibe)
+    # Vibe sets PLUGIN_ROOT for a plugin hook and runs it in the plugin root.
+    : "${PLUGIN_ROOT:=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)}"
+    # Vibe reads $VIBE_HOME when it is set and expands a leading ~. The hook
+    # runs in the plugin root, so any other relative value would name another
+    # directory than Vibe's; ignore it. Under Git Bash on Windows the block
+    # below first turns each form Vibe reads into a drive-letter, `//` or `~/`
+    # value.
+    vibe_home=${VIBE_HOME:-}
+    # On Windows a backslash separates folders, so `~\vibe` is the `~/` form
+    # and `\\server\share\vibe` the `//` form. One leading separator names a
+    # folder on the current drive, as Vibe reads it, but Git's sh would read
+    # `/vibe` under Git's own root, so the drive goes in front.
+    case "$(uname -s 2>/dev/null || true)" in
+      MINGW* | MSYS* | CYGWIN*)
+        vibe_home=$(printf '%s' "$vibe_home" | tr '\134' /)
+        case "$vibe_home" in
+          //*) ;;
+          /*)
+            drive=$(cygpath -am . 2>/dev/null) || drive=
+            drive=${drive%%/*}
+            case "$drive" in
+              [A-Za-z]:) vibe_home=$drive$vibe_home ;;
+              *) vibe_home= ;;
+            esac
+            ;;
+        esac
+        ;;
+    esac
+    case "$vibe_home" in
+      /* | [A-Za-z]:[\\/]*) sheet="$vibe_home/pstack-models.md" ;;
+      "~" | "~"/*) sheet="$HOME${vibe_home#?}/pstack-models.md" ;;
+      *) sheet="$HOME/.vibe/pstack-models.md" ;;
+    esac
+    reader="${PLUGIN_ROOT}/skills/setup-pstack/scripts/read-sheet.sh"
+    ;;
   *)
-    echo "session-start.sh: unknown runtime '${1:-}' (expected agy, claude, codex, copilot, kiro, or muse)" >&2
+    echo "session-start.sh: unknown runtime '${1:-}' (expected agy, claude, codex, copilot, kiro, muse, or vibe)" >&2
     exit 2
     ;;
 esac
@@ -78,7 +114,20 @@ fi
 
 t3_sheet="${XDG_CONFIG_HOME:-$HOME/.config}/t3-pstack/models.md"
 
+is_t3_session() {
+  if [ -n "${T3CODE_THREAD_ID:-}" ] || [ -n "${T3_ACP_MCP_ENDPOINT:-}" ] ||
+    [ "${CLAUDE_CODE_ENTRYPOINT:-}" = t3-code ] ||
+    [ "${CODEX_INTERNAL_ORIGINATOR_OVERRIDE:-}" = 'T3 Code' ]; then
+    return 0
+  fi
+  case "${GEMINI_HOME:-}" in
+    */providers/antigravity/*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 print_t3_models() {
+  is_t3_session || return 0
   [ -f "$t3_sheet" ] && [ -r "$t3_sheet" ] || return 0
   t3_norm=$(sh "$reader" "$t3_sheet" 2>/dev/null) || return 0
   if printf '%s\n' "$t3_norm" | grep -qx 'session hook: off'; then
@@ -87,13 +136,21 @@ print_t3_models() {
   t3_roles=$(printf '%s\n' "$t3_norm" | grep -E '^[a-z][a-z ,-]*: ' | grep -v '^session hook: ' || true)
   [ -n "$t3_roles" ] || return 0
   printf '\n<T3_PSTACK_MODELS path="%s">\n' "$t3_sheet"
-  printf '%s\n' "When T3 Code orchestration tools (\`delegate_task\`) are available, follow T3's orchestration rules using these role targets (read \`references/t3-tools.md\` in full, never truncate skills or references with \`head\`/\`tail\`). For native \`spawn_agent\`/\`Agent\`, always pass an explicit \`model\` and reasoning effort; never omit \`model\` and silently inherit a heavier parent model:"
+  cat "$(dirname -- "$0")/session-start-t3-models.md"
+  printf '%s\n' "$t3_norm" | grep -E '^# (defaults|budget):' || true
   printf '%s\n' "$t3_roles"
   printf '%s\n' "</T3_PSTACK_MODELS>"
 }
 
+# Antigravity parses stdout as one JSON object with injectSteps. Its sheet sits
+# behind Antigravity's system protection boundary, so the hook checks the sheet
+# and adds its known role lines to the mandate, and the agent never reads the
+# file.
 if [ "$runtime" = agy ]; then
-  { cat ./hooks/session-start-agy.md; print_t3_models; } | LC_ALL=C awk -f ./hooks/json.awk -f ./hooks/agy-context.awk
+  printf '%s\n' "$normalized" | PSTACK_HOOKS=./hooks PSTACK_T3_CONTEXT="$(print_t3_models)" LC_ALL=C awk -v found="$found" \
+    -f ./hooks/json.awk \
+    -f ./skills/setup-pstack/scripts/sheet.awk \
+    -f ./hooks/agy-context.awk
   exit 0
 fi
 
@@ -119,6 +176,14 @@ if [ "$runtime" = muse ]; then
   exit 0
 fi
 
+# Vibe reads stdout as one JSON object and adds
+# hook_specific_output.additional_context to the session's next user message.
+if [ "$runtime" = vibe ]; then
+  LC_ALL=C awk -f "${PLUGIN_ROOT}/hooks/json.awk" -f "${PLUGIN_ROOT}/hooks/vibe-context.awk" \
+    "${PLUGIN_ROOT}/hooks/session-start-context.md"
+  exit 0
+fi
+
 if [ "$runtime" = minimax ]; then
   cat "${MINIMAX_PLUGIN_ROOT}/hooks/session-start-minimax.md"
   exit 0
@@ -126,10 +191,13 @@ fi
 
 if [ "$runtime" = kiro ]; then
   cat "$2/hooks/session-start-context.md"
+  if is_t3_session; then
     printf '\n%s%s%s\n' \
       "On Kiro, pstack's skills have bare names. \`pstack:<name>\` is the \`<name>\` skill, and \`/pstack:<name>\` is \`/<name>\`. \`<plugin root>\` is \`" \
       "$2" \
       "\`. Kiro reaches each skill through a link, so a skill's path does not lead there. T3's tools come from the \`t3-code\` MCP server, and Kiro can defer MCP tools. Load \`delegate_task\` and each other T3 tool with the tool-loading tool before its first call."
+    print_t3_models
+  fi
   exit 0
 fi
 

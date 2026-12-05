@@ -116,6 +116,7 @@ Affected skill entry points point here. Most skills need only the tables above. 
 | `architect` | A large or contested design goes through the **arena** skill: one `task` per runner, each with a model from the sheet's `arena runners` line. |
 | `how` | The one subagent is a `task` call with a read-only agent type (see Subagent policy). |
 | `arena` | Runners and the cross-judge pool come from the sheet's panel lines; pick the cross-judge from a different vendor than the candidate it grades. |
+| `no-prose` | Open `principle-encode-lessons-in-structure/SKILL.md` from the shared skills tree when the audit reaches the enforcement step. |
 | `no-comments` | Dispatch `task` with `agent_type: "pstack:comment-sicko"`. |
 | `thermos` | Dispatch two `task` calls with `mode: "background"`, `agent_type: "pstack:thermo-nuclear-review-subagent"` and `agent_type: "pstack:thermo-nuclear-code-quality-review-subagent"`, each with the same diff and file contents in its prompt. |
 | `swarm` | Workers are `task` calls with `mode: "background"`, each on its own worktree; in the app, `create_session` per worker. |

@@ -24,23 +24,34 @@ function AsText([string] $text) {
     if ($text.EndsWith("`n", [System.StringComparison]::Ordinal)) { $text.Substring(0, $text.Length - 1) } else { $text }
 }
 
+function ReadModelValues([string[]] $lines) {
+    $values = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::Ordinal)
+    $anyVendor = $false
+    foreach ($line in $lines) {
+        $colon = $line.IndexOf(':')
+        if ($colon -lt 0 -or $line -cmatch '^[ \t]') { continue }
+        $key = $line.Substring(0, $colon).Trim([char[]]" `t")
+        $values[$key] = $line.Substring($colon + 1).Trim([char[]]" `t")
+        if ($key.Equals('panel vendors', [System.StringComparison]::Ordinal) -and $values[$key].Equals('any', [System.StringComparison]::Ordinal)) { $anyVendor = $true }
+    }
+    [pscustomobject]@{ Values = $values; AnyVendor = $anyVendor }
+}
+
+function ReadModels {
+    [System.IO.File]::ReadAllText((Join-Path (Split-Path $PSScriptRoot -Parent) 'models.json'), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+}
+
 # sheet.awk's sheet_problems(), in its order and wording, and the role lines
 # whose entries are all model IDs or aliases, each with an optional known
 # effort, then a usable default effort, in models.json order. Muse keeps each
 # usable line. Copilot takes the lines only from a sheet with no problems. A
 # problem quotes no unchecked sheet text, since both reach the session context.
 function ModelSheet([string[]] $lines) {
-    $models = [System.IO.File]::ReadAllText((Join-Path (Split-Path $PSScriptRoot -Parent) 'models.json'), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+    $models = ReadModels
     $efforts = @($models.efforts)
-    $value = [System.Collections.Generic.Dictionary[string, string]]::new([System.StringComparer]::Ordinal)
-    $anyVendor = $false
-    foreach ($line in $lines) {
-        $colon = $line.IndexOf(':')
-        if ($colon -lt 0 -or $line -cmatch '^[ \t]') { continue }
-        $key = $line.Substring(0, $colon).Trim([char[]]" `t")
-        $value[$key] = $line.Substring($colon + 1).Trim([char[]]" `t")
-        if ($key.Equals('panel vendors', [System.StringComparison]::Ordinal) -and $value[$key].Equals('any', [System.StringComparison]::Ordinal)) { $anyVendor = $true }
-    }
+    $sheetState = ReadModelValues $lines
+    $value = $sheetState.Values
+    $anyVendor = $sheetState.AnyVendor
     $problems = ''
     foreach ($role in $models.roles.role) {
         if (-not $value.ContainsKey($role)) { $problems += "; missing role ``$role``" }
@@ -89,8 +100,69 @@ function ModelSheet([string[]] $lines) {
     [pscustomobject]@{ Problems = $(if ($problems) { $problems.Substring(2) } else { '' }); RoleLines = $roleLines }
 }
 
+# Match the native Antigravity choice and ignored-role notes from agy-context.awk.
+function AgyModelNotes([string[]] $lines) {
+    $models = ReadModels
+    $values = (ReadModelValues $lines).Values
+    $allowed = @('inherit', 'inherit-parent', 'auto', 'flash_lite', 'flash', 'pro')
+    $chosen = @()
+    $ignored = @()
+    foreach ($role in $models.roles.role) {
+        if (-not $values.ContainsKey($role)) { continue }
+        $entries = @($values[$role].Split(',') | ForEach-Object {
+            $entry = $_.Trim([char[]]" `t")
+            if ($entry -cmatch '[ \t]+@([a-z]+)$' -and (HasOrdinal $models.efforts $Matches[1])) {
+                $entry = $entry.Substring(0, $entry.Length - $Matches[0].Length)
+            }
+            $entry
+        })
+        if (@($entries | Where-Object { -not (HasOrdinal $allowed $_) }).Count) { $ignored += $role }
+        else { $chosen += "$($role): $($entries -join ', ')" }
+    }
+    $notes = ''
+    if ($chosen.Count) { $notes += "`n`n" + (AsText (ReadHookFile 'session-start-agy-sheet.md')) + "`n" + ($chosen -join "`n") }
+    if ($ignored.Count) { $notes += "`n`n" + (AsText (ReadHookFile 'session-start-agy-ignored.md')) + "`n" + ($ignored -join "`n") }
+    $notes
+}
+
+function ReadSheetLines([string] $sheet) {
+    if (Test-Path -LiteralPath $sheet -PathType Leaf) {
+        try {
+            $bytes = [System.IO.File]::ReadAllBytes($sheet)
+            # Windows PowerShell 5.1's `>` writes UTF-16 LE with a byte-order mark.
+            # The decoder throws where iconv in read-sheet.sh fails: on an odd byte
+            # count or an unpaired surrogate.
+            $encoding = if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { [System.Text.UnicodeEncoding]::new($false, $false, $true) } else { [System.Text.UTF8Encoding]::new($false) }
+            ($encoding.GetString($bytes) -replace '^\uFEFF', '') -split "`n" | ForEach-Object { $_ -replace "`r$", '' }
+        } catch { }
+    }
+}
+
+function T3ModelContext {
+    $t3 = $env:T3CODE_THREAD_ID -or $env:T3_ACP_MCP_ENDPOINT -or
+        $env:CLAUDE_CODE_ENTRYPOINT -ceq 't3-code' -or
+        $env:CODEX_INTERNAL_ORIGINATOR_OVERRIDE -ceq 'T3 Code' -or
+        $env:GEMINI_HOME -cmatch '[\\/]providers[\\/]antigravity[\\/]'
+    if (-not $t3) { return '' }
+
+    $config = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $env:USERPROFILE '.config' }
+    $path = Join-Path $config 't3-pstack/models.md'
+    $lines = @(ReadSheetLines $path)
+    if (HasOrdinal $lines 'session hook: off') { return '' }
+    $roles = @($lines | Where-Object { $_ -cmatch '^[a-z][a-z ,-]*: ' -and $_ -cnotmatch '^session hook: ' })
+    if ($roles.Count -eq 0) { return '' }
+    $headers = @($lines | Where-Object { $_ -cmatch '^# (defaults|budget):' })
+    $note = AsText (ReadHookFile 'session-start-t3-models.md')
+    $body = ($headers + $roles) -join [char]10
+    [string]::Join([char]10, @('', ('<T3_PSTACK_MODELS path="' + $path + '">'), $note, $body, '</T3_PSTACK_MODELS>', ''))
+}
+
 # Each runtime's hooks file passes its own name, as for session-start.sh.
 switch -CaseSensitive ($Runtime) {
+    'agy' {
+        $sheet = Join-Path $env:USERPROFILE '.gemini/config/pstack-models.md'
+        $context = 'session-start-agy.md'
+    }
     'codex' {
         $sheetRoot = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
         $sheet = Join-Path $sheetRoot 'pstack-models.md'
@@ -115,30 +187,46 @@ switch -CaseSensitive ($Runtime) {
         $sheet = Join-Path $sheetRoot 'pstack-models.md'
         $context = 'session-start-context.md'
     }
+    'vibe' {
+        # Vibe reads VIBE_HOME as Path(value).expanduser().resolve(): a
+        # leading ~ before either separator is the user profile, and a value
+        # rooted at a drive, a share, or the current drive's root names that
+        # folder. The hook runs in the plugin root, so any other relative
+        # value would name another folder than Vibe's; ignore it, as
+        # session-start.sh does. The sheet path is joined as text, since
+        # Join-Path fails on a drive that is not mapped.
+        $vibeHome = $env:VIBE_HOME
+        $sheetRoot = if ($vibeHome -cmatch '^~(?:$|[\\/])') { $env:USERPROFILE + $vibeHome.Substring(1) }
+            elseif ($vibeHome -match '^(?:[A-Za-z]:)?[\\/]') { $vibeHome }
+            else { Join-Path $env:USERPROFILE '.vibe' }
+        $sheet = [System.IO.Path]::Combine($sheetRoot, 'pstack-models.md')
+        $context = 'session-start-context.md'
+    }
     default {
-        [Console]::Error.WriteLine("session-start.ps1: unknown runtime '$Runtime' (expected codex, copilot, or muse)")
+        [Console]::Error.WriteLine("session-start.ps1: unknown runtime '$Runtime' (expected agy, codex, copilot, muse, or vibe)")
         exit 2
     }
 }
 
 # A missing, unreadable, or undecodable sheet leaves $sheetLines null and the
 # hook on, as session-start.sh does.
-$sheetLines = $null
-if (Test-Path -LiteralPath $sheet -PathType Leaf) {
-    try {
-        $bytes = [System.IO.File]::ReadAllBytes($sheet)
-        # Windows PowerShell 5.1's `>` writes UTF-16 LE with a byte-order mark.
-        # The decoder throws where iconv in read-sheet.sh fails: on an odd byte
-        # count or an unpaired surrogate.
-        $encoding = if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { [System.Text.UnicodeEncoding]::new($false, $false, $true) } else { [System.Text.UTF8Encoding]::new($false) }
-        $sheetLines = ($encoding.GetString($bytes) -replace '^\uFEFF', '') -split "`n" | ForEach-Object { $_ -replace "`r$", '' }
-    } catch { }
-}
+$sheetLines = ReadSheetLines $sheet
 if ('off'.Equals($env:PSTACK_SESSION_HOOK, [System.StringComparison]::Ordinal) -or (HasOrdinal $sheetLines 'session hook: off')) {
+    if ($Runtime -ceq 'agy') { [Console]::WriteLine('{}') }
     exit 0
 }
 
 $output = ReadHookFile $context
+if ($Runtime -ceq 'codex') {
+    $output += T3ModelContext
+}
+if ($Runtime -ceq 'agy') {
+    $output = AsText $output
+    if ($sheetLines) { $output += AgyModelNotes $sheetLines }
+    $output += T3ModelContext
+    $message = @{ systemMessage = @{ systemMessage = $output.TrimEnd([char]10) } }
+    $output = (ConvertTo-Json -InputObject @{ injectSteps = @($message) } -Depth 4 -Compress) + [char]10
+}
 # Muse reads stdout as plain context, so the sheet's checked role lines follow
 # the mandate, as muse-context.awk prints them.
 if ($Runtime -ceq 'muse') {
@@ -164,6 +252,13 @@ if ($Runtime -ceq 'copilot') {
     $close = $output.IndexOf('</EXTREMELY_IMPORTANT>', [System.StringComparison]::Ordinal)
     if ($close -ge 0) { $output = $output.Substring(0, $close) + "`n" + $notes + "`n" + $output.Substring($close) } else { $output += "`n" + $notes }
     $output = (ConvertTo-Json -InputObject @{ additionalContext = $output + "`n" } -Compress) + "`n"
+}
+# Vibe reads one JSON object and adds hook_specific_output.additional_context
+# to the session's next user message: the mandate without its final newline,
+# as vibe-context.awk joins its lines.
+if ($Runtime -ceq 'vibe') {
+    $text = AsText $output
+    $output = (ConvertTo-Json -InputObject @{ hook_specific_output = @{ additional_context = $text } } -Compress) + "`n"
 }
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 [Console]::Write($output)

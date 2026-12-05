@@ -328,13 +328,17 @@ describe("a stale other-scope Claude Code record", () => {
     expect(doctorClaude(home, context).filter((c) => !c.ok)).toEqual([]);
   });
 
-  test("doctor leaves a user's own skill that shares a plugin skill's name", () => {
+  test("doctor warns about a user's own skill that shares a plugin skill's name", () => {
     const { dir } = claudeHome({ autoUpdate: true });
     syncScopedRecords(dir);
     mkdirSync(join(dir, "skills/how"), { recursive: true });
-    writeFileSync(join(dir, "skills/how/SKILL.md"), "---\nname: how\ndescription: My own notes on how things work.\n---\n");
+    const skill = join(dir, "skills/how/SKILL.md");
+    writeFileSync(skill, "---\nname: how\ndescription: My own notes on how things work.\n---\n");
     const home = { harness: "claude", dir, from: ["default"], bin: "claude" };
-    expect(doctorClaude(home, context).filter((c) => !c.ok)).toEqual([]);
+    expect(doctorClaude(home, context).filter((c) => !c.ok)).toEqual([
+      expect.objectContaining({ name: "same-name skills", warn: true, detail: expect.stringContaining(join(dir, "skills/how")) }),
+    ]);
+    expect(readFileSync(skill, "utf8")).toContain("My own notes");
   });
 
   test("doctor fails an install whose files are gone, and install reinstalls it", () => {
@@ -747,7 +751,7 @@ describe("Antigravity", () => {
   test("copies the plugin into the profile, where agy discovers it, and a second run changes nothing", () => {
     const home = antigravityHome();
     expect(installAntigravity(home, agy)).toEqual([`installed ${shipped}`]);
-    for (const file of ["hooks.json", ".antigravity-plugin/plugin.json", "hooks/session-start.sh", "skills/poteto-mode/SKILL.md"]) {
+    for (const file of [".antigravity-plugin/plugin.json", "hooks/session-start.sh", "skills/poteto-mode/SKILL.md"]) {
       expect(readFileSync(join(installedAt(home), file))).toEqual(readFileSync(join(pluginRoot, file)));
     }
     expect(installAntigravity(home, agy)).toEqual([]);
@@ -756,6 +760,21 @@ describe("Antigravity", () => {
       { name: "installed", ok: true, detail: shipped },
       { name: "enabled", ok: true, detail: "yes" },
     ]);
+  });
+
+  test("generates and repairs the Windows hook without changing the plugin namespace", () => {
+    const home = antigravityHome();
+    const windows = { ...agy, platform: "win32" };
+    const path = join(installedAt(home), "hooks.json");
+    installAntigravity(home, windows);
+    const hooks = readFileSync(path, "utf8");
+    const [hook] = JSON.parse(hooks)["pstack-routing"].SessionStart;
+    expect(hook.command).toBe("powershell.exe -NoProfile -ExecutionPolicy Bypass -File ./hooks/session-start.ps1 agy");
+    expect(installAntigravity(home, windows)).toEqual([]);
+    writeFileSync(path, "{}");
+    expect(doctorAntigravity(home, windows)[0].ok).toBe(false);
+    expect(installAntigravity(home, windows)).toHaveLength(1);
+    expect(readFileSync(path, "utf8")).toBe(hooks);
   });
 
   test("replaces an older copy whole, so a file the release dropped goes with it", () => {
@@ -803,15 +822,17 @@ describe("Antigravity", () => {
     for (const [file, damage] of [
       ["hooks.json", remove],
       ["hooks/session-start.sh", remove],
-      ["hooks/session-start-context.md", change],
+      ["hooks/session-start-t3-models.md", change],
       ["skills/setup-pstack/scripts/read-sheet.sh", remove],
     ]) {
       const home = antigravityHome();
       installAntigravity(home, agy);
-      damage(join(installedAt(home), file));
+      const installed = join(installedAt(home), file);
+      const expected = readFileSync(installed);
+      damage(installed);
       expect(doctorAntigravity(home, agy)[0]).toMatchObject({ ok: false, detail: `${shipped}, but its files at ${installedAt(home)} are missing or changed` });
       expect(installAntigravity(home, agy)).toEqual([`reinstalled ${shipped}, whose files were missing or changed`]);
-      expect(readFileSync(join(installedAt(home), file))).toEqual(readFileSync(join(pluginRoot, file)));
+      expect(readFileSync(installed)).toEqual(expected);
     }
   });
 
@@ -843,7 +864,8 @@ describe("Antigravity", () => {
     mkdirSync(bin);
     symlinkSync(spawnSync("node", ["-p", "process.execPath"], { encoding: "utf8" }).stdout.trim(), join(bin, "node"));
     const settings = join(user, ".t3/userdata/settings.json");
-    writeJson(settings, { providerInstances: { antigravity: { driver: "antigravity", enabled: true } } });
+    mkdirSync(join(user, ".t3/userdata"), { recursive: true });
+    writeFileSync(settings, "\uFEFF" + JSON.stringify({ providerInstances: { antigravity: { driver: "antigravity", enabled: true } } }));
     const run = (command) => {
       const r = spawnSync(join(bin, "node"), [join(repoRoot, "tools/install.mjs"), command, "--source", repoRoot, "--json"], {
         cwd: user,
@@ -1104,7 +1126,7 @@ describe("Kiro", () => {
     installKiro(home, kiro);
     const { hooks } = JSON.parse(readFileSync(join(home.dir, "hooks/oms-pstack.json"), "utf8"));
     for (const { action } of hooks) {
-      const r = spawnSync("sh", ["-c", action.command], { cwd: tmp(), env: { PATH: process.env.PATH, HOME: tmp() }, encoding: "utf8" });
+      const r = spawnSync("sh", ["-c", action.command], { cwd: tmp(), env: { PATH: process.env.PATH, HOME: tmp(), T3_ACP_MCP_ENDPOINT: "fixture" }, encoding: "utf8" });
       expect({ status: r.status, stderr: r.stderr, routed: r.stdout.startsWith(routing) }).toEqual({ status: 0, stderr: "", routed: true });
       expect(r.stdout).toContain(`\`<plugin root>\` is \`${join(home.dir, "oms-pstack")}\``);
     }

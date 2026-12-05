@@ -188,7 +188,7 @@ export interface CiUnreported {
   readonly kind: "ci-unreported";
   readonly failed: readonly [];
   readonly pending: readonly [];
-  readonly hadPreviousPassingCi: false;
+  readonly hadPreviousPassingCi: boolean;
 }
 export type CiState =
   | CiFailing
@@ -497,6 +497,8 @@ export interface GitHubReader {
     expectedApps: readonly string[]
   ): Promise<SuiteRead>;
   reviewActivity(pr: PrContext, oid: string | null): Promise<S.ReviewActivity>;
+  /** The pages of the head's Actions workflow runs, as REST lists them. */
+  workflowRunPages(context: PrContext, head: string): Promise<unknown>;
 }
 export interface PollingOptions {
   readonly interval: number;
@@ -507,4 +509,6 @@ export interface PollingOptions {
   readonly settle: number;
   /** App slugs from --expect-app, whose queued suite with no runs counts as pending. */
   readonly expectedApps?: readonly string[];
+  /** The commit from --head, a full or short SHA; a read that reports another head retries. */
+  readonly expectedHead?: string;
 }

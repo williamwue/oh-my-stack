@@ -27,6 +27,8 @@ export interface FakeReaderOptions {
   readonly commitRollups?: readonly CommitRollup[];
   readonly reviewActivity?: ReviewActivity;
   readonly unsettledSuites?: readonly SuiteCheck[];
+  /** The head's Actions workflow runs, as REST lists them on one page. */
+  readonly workflowRuns?: readonly unknown[];
   readonly openPullRequests?: readonly OpenPullRequest[];
   readonly defaultBranch?: string;
   readonly origin?: Repository | null;
@@ -171,6 +173,10 @@ export function fakeReader(
     async unsettledSuites(_requested, head, checksRead) {
       calls.push(`unsettledSuites:${head}:${checksRead}`);
       return { checks: options.unsettledSuites ?? [], queuedWithoutRuns: [] };
+    },
+    async workflowRunPages(_requested, head) {
+      calls.push(`workflowRunPages:${head}`);
+      return [{ workflow_runs: options.workflowRuns ?? [] }];
     },
   };
 }
