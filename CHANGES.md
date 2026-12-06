@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## 3.2.1 - OMS model profiles and test compatibility
+
+Align OMS's T3 and native Codex role defaults with the maintained model profiles. T3 uses Gemini 4 Neon at high reasoning for judgment and prose and GPT-6.2 Sol at medium reasoning for Swarm and comment review. Native Codex uses Sol at high for judgment and prose, Astra at high for Thermos, and Astra high, Sol xhigh, and Terra max for Arena and Interrogate. The generator validates and renders the native role defaults; existing user model sheets remain authoritative. The Codex session-effort tests also ignore Node 22's SQLite experimental warning without changing the production CLI.
+
 ## 3.2.0 - Update the upstream pstack releases
 
 Merge [pstack-claude v0.9.176](https://github.com/michael-denyer/pstack-claude/compare/v0.9.155...v0.9.176) for Vibe support, host fixes, and more reliable GitHub Actions reporting in `watch-pr`. OMS keeps its review settle window.
