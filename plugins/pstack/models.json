@@ -26,7 +26,22 @@
     "default": "gpt-6.2-sol",
     "strongest": "gpt-6.2-astra",
     "worker": "gpt-6.2-sol",
-    "panel": ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]
+    "panel": ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra"],
+    "defaultEffort": "high",
+    "roleDefaults": {
+      "feature, refactoring": "gpt-6.2-sol @high",
+      "bug-fix": "gpt-6.2-sol @high",
+      "perf-issue": "gpt-6.2-sol @high",
+      "hillclimb": "gpt-6.2-sol @high",
+      "judgment and prose": "gpt-6.2-sol @high",
+      "strongest judgment": "gpt-6.2-astra @high",
+      "arena runners": "gpt-6.2-astra @high, gpt-6.2-sol @xhigh, gpt-6.1-terra @max",
+      "arena cross-judge pool": "gpt-6.2-sol @high, gpt-6.2-astra @high",
+      "swarm workers": "gpt-6.2-sol @medium",
+      "interrogate reviewers": "gpt-6.2-astra @high, gpt-6.2-sol @xhigh, gpt-6.1-terra @max",
+      "thermos reviewers": "gpt-6.2-astra @high",
+      "no-comments reviewer": "gpt-6.2-sol @medium"
+    }
   },
   "pi": {
     "fallback": "anthropic",

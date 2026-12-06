@@ -64,9 +64,26 @@ Skills name Claude defaults (a single-role default for code/prose/judgment, a wo
 - Single-model roles: your primary Codex model (for example `gpt-6.2-sol`).
 - Roles that default to the Claude worker model (`feature, refactoring`): your fast Codex code model (for example `gpt-6.2-sol`).
 - Roles that default to the strongest Claude model (`strongest judgment`): your strongest Codex model (for example `gpt-6.2-astra`).
-- Diverse-model panels (`arena`, `interrogate`): the adversarial signal comes from model diversity, so use the distinct Codex models available to you. A good default panel on ChatGPT is `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`. If only one model family is reachable, or `spawn_agent` exposes no `model` field, vary reasoning effort where the schema has `reasoning_effort`, and note in the verdict that diversity was reduced.
+- Diverse-model panels (`arena`, `interrogate`): the adversarial signal comes from model diversity, so use the distinct Codex models available to you. A good default panel on ChatGPT is `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`. If only one model family is reachable, or `spawn_agent` exposes no `model` field, vary reasoning effort where the schema has `reasoning_effort`, and note in the verdict that diversity was reduced.
 
 `/setup-pstack` writes the configured model list. On Codex, set it to your Codex model slugs.
+
+For native Codex, use these OMS role defaults (also the starting values for setup-pstack). A user role line overrides only that role. The explicit panel efforts hold, including max. Use the listed role and effort rather than the generic tier examples above:
+
+- feature, refactoring: `gpt-6.2-sol @high`
+- bug-fix: `gpt-6.2-sol @high`
+- perf-issue: `gpt-6.2-sol @high`
+- hillclimb: `gpt-6.2-sol @high`
+- judgment and prose: `gpt-6.2-sol @high`
+- strongest judgment: `gpt-6.2-astra @high`
+- arena runners: `gpt-6.2-astra @high`, `gpt-6.2-sol @xhigh`, `gpt-6.1-terra @max`
+- arena cross-judge pool: `gpt-6.2-sol @high`, `gpt-6.2-astra @high`
+- swarm workers: `gpt-6.2-sol @medium`
+- interrogate reviewers: `gpt-6.2-astra @high`, `gpt-6.2-sol @xhigh`, `gpt-6.1-terra @max`
+- thermos reviewers: `gpt-6.2-astra @high`
+- no-comments reviewer: `gpt-6.2-sol @medium`
+
+Default effort: `high`. When writing these single-vendor panel choices to a user sheet, record `panel vendors: any`. Report reduced diversity rather than claiming a cross-vendor review. Outside strongest judgment, Thermos review, and panel seats, use `gpt-6.2-astra` only when the user names it or after two runs of the same brief on the primary model fail their check; rerun once at that role's effort.
 
 ## Session routing hook
 
