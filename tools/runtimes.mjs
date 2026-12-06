@@ -84,7 +84,7 @@ export const RUNTIMES = [
       { file: `${PLUGIN}/hooks/codex-pre-tool-use.ps1`, exempt: "checks for sheet presence only. tests/t3.test.mjs covers its shell counterpart" },
     ],
     reflect: { folder: "`.agents/skills/<skill>/`", stated: "the repository's `.agents/skills/<skill>/` for a project copy" },
-    checkModels: tierExamples("codex"),
+    checkModels: checkCodexModels,
     skillPreambles: true,
     manifest: `${PLUGIN}/.codex-plugin/plugin.json`,
     validate: ({ manifest, read, pathExists }) =>
@@ -324,6 +324,32 @@ function tierExamples(label) {
   };
 }
 
+function checkCodexModels({ roleDefaults, defaultEffort, ...tiers }, context) {
+  const { raw, fail, unique, isObject } = context;
+  tierExamples("codex")(tiers, context);
+  if (!raw.efforts.includes(defaultEffort)) fail("codex defaultEffort must be a reasoning effort");
+  if (!isObject(roleDefaults)) fail("codex roleDefaults must be an object");
+  const roles = new Set(raw.roles.map(({ role }) => role));
+  for (const role of roles) {
+    if (!Object.hasOwn(roleDefaults, role)) fail(`codex roleDefaults is missing "${role}"`);
+  }
+  for (const [role, value] of Object.entries(roleDefaults)) {
+    if (!roles.has(role)) fail(`codex roleDefaults names unknown role "${role}"`);
+    if (typeof value !== "string") fail(`codex roleDefaults "${role}" must be a string`);
+    const entries = value.split(", ");
+    const panel = raw.roles.find((entry) => entry.role === role).models === "panel";
+    if (panel ? entries.length < 2 : entries.length !== 1) {
+      fail(`codex roleDefaults "${role}" has the wrong number of model entries`);
+    }
+    const slugs = entries.map((entry) => {
+      const match = /^(gpt-[a-z0-9.-]+) @(\w+)$/.exec(entry);
+      if (!match || !raw.efforts.includes(match[2])) fail(`codex roleDefaults "${role}" has invalid entry "${entry}"`);
+      return match[1];
+    });
+    unique(slugs, `codex roleDefaults "${role}"`);
+  }
+}
+
 // The Muse manifest's skill list, rewritten from the tree the generator
 // planned: one skill capability per skill directory, each pointing at its
 // SKILL.md in the package. Commands stay empty: Muse surfaces each
@@ -487,7 +513,15 @@ export function codexModelNamesSection(models) {
       `on ChatGPT is ${list}. If only one model family is reachable, or \`spawn_agent\` exposes no \`model\` field, ` +
       "vary reasoning effort where the schema has `reasoning_effort`, and note in the verdict that diversity was reduced.",
     ids: "Codex model slugs",
-  });
+  }) + "\n\n" +
+    "For native Codex, use these OMS role defaults (also the starting values for setup-pstack). " +
+    "A user role line overrides only that role. The explicit panel efforts hold, including max. " +
+    "Use the listed role and effort rather than the generic tier examples above:\n\n" +
+    models.roles.map(({ role }) => `- ${role}: ${codeList(models.codex.roleDefaults[role].split(", "))}`).join("\n") +
+    `\n\nDefault effort: ${code(models.codex.defaultEffort)}. When writing these single-vendor panel choices to a user sheet, record ` +
+    "`panel vendors: any`. Report reduced diversity rather than claiming a cross-vendor review. " +
+    `Outside strongest judgment, Thermos review, and panel seats, use ${code(models.codex.strongest)} only when the user names it ` +
+    "or after two runs of the same brief on the primary model fail their check; rerun once at that role's effort.";
 }
 
 export function museModelNamesSection(models) {

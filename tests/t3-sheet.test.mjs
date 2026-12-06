@@ -333,7 +333,8 @@ describe("t3-sheet.mjs CLI", () => {
     const sol = "codex/gpt-6.2-sol reasoningEffort=high";
     const astra = "codex/gpt-6.2-astra reasoningEffort=high";
     const opus = "claudeAgent/claude-opus-5-5 effort=high";
-    const neonFast = "antigravity/gemini-4-neon thought_level=medium";
+    const neonProse = "antigravity/gemini-4-neon thought_level=high";
+    const solFast = "codex/gpt-6.2-sol reasoningEffort=medium";
     const neonPanel = "antigravity/gemini-4-neon thought_level=xhigh";
     const panel = `${astra}, ${opus}, ${neonPanel}`;
     expect(stderr).toBe("");
@@ -342,14 +343,14 @@ describe("t3-sheet.mjs CLI", () => {
       ["bug-fix", sol],
       ["perf-issue", sol],
       ["hillclimb", sol],
-      ["judgment and prose", neonFast],
+      ["judgment and prose", neonProse],
       ["strongest judgment", astra],
       ["arena runners", panel],
       ["arena cross-judge pool", `${opus}, ${neonPanel}`],
-      ["swarm workers", neonFast],
+      ["swarm workers", solFast],
       ["interrogate reviewers", panel],
       ["thermos reviewers", opus],
-      ["no-comments reviewer", neonFast],
+      ["no-comments reviewer", solFast],
       ["session hook", "on"],
     ]);
     expect(candidate("medium", stdout)).toMatchObject({ stdout, stderr: "" });
@@ -364,11 +365,13 @@ describe("t3-sheet.mjs CLI", () => {
     const large = candidate("large", medium).stdout;
     expect(large).toContain("feature, refactoring: codex/gpt-6.2-sol reasoningEffort=xhigh");
     expect(large).toContain("arena runners: codex/gpt-6.2-astra reasoningEffort=xhigh, claudeAgent/claude-opus-5-5 effort=xhigh, antigravity/gemini-4-neon thought_level=xhigh");
-    expect(large).toContain("swarm workers: antigravity/gemini-4-neon thought_level=high");
+    expect(large).toContain("swarm workers: codex/gpt-6.2-sol reasoningEffort=high");
+    expect(large).toContain("judgment and prose: antigravity/gemini-4-neon thought_level=xhigh");
     const small = candidate("small", large).stdout;
     expect(small).toContain("feature, refactoring: codex/gpt-6.2-sol reasoningEffort=medium");
     expect(small).toContain("arena runners: codex/gpt-6.2-astra reasoningEffort=medium, claudeAgent/claude-opus-5-5 effort=medium, antigravity/gemini-4-neon thought_level=high");
-    expect(small).toContain("swarm workers: antigravity/gemini-4-neon thought_level=low");
+    expect(small).toContain("swarm workers: codex/gpt-6.2-sol reasoningEffort=low");
+    expect(small).toContain("judgment and prose: antigravity/gemini-4-neon thought_level=medium");
     for (const sheet of [large, small]) {
       expect(sheet).toContain("bug-fix: auto");
       expect(sheet).toContain("perf-issue: codex/gpt-6.2-sol reasoningEffort=medium");
@@ -408,7 +411,7 @@ describe("t3-sheet.mjs CLI", () => {
     ].join("\n");
     const { stdout, stderr } = candidate("medium", old);
     expect(stdout).toContain("bug-fix: codex/gpt-6.2-sol reasoningEffort=high");
-    expect(stdout).toContain("swarm workers: antigravity/gemini-4-neon thought_level=medium");
+    expect(stdout).toContain("swarm workers: codex/gpt-6.2-sol reasoningEffort=medium");
     expect(stdout).toContain("arena runners: codex/gpt-6.2-astra reasoningEffort=high");
     expect(stdout).toContain("arena cross-judge pool: claudeAgent/claude-opus-5-5 effort=high, antigravity/gemini-4-neon thought_level=xhigh");
     expect(stdout).toContain("interrogate reviewers: claudeAgent/claude-opus-5-5 effort=medium, antigravity/gemini-4-neon thought_level=xhigh");

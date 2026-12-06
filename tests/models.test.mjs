@@ -33,6 +33,21 @@ describe("committed models.json", () => {
     expect([...models.available].sort()).toEqual(["fable", "haiku", "opus", "sonnet"]);
   });
 
+  test("native Codex defaults are rendered with the configured effort for every role", () => {
+    const { roleDefaults, defaultEffort } = models.codex;
+    const mapping = readFileSync(join(skillsDir, "poteto-mode/references/codex-tools.md"), "utf8");
+    for (const { role } of models.roles) {
+      expect(mapping).toContain(`- ${role}: ${roleDefaults[role].split(", ").map(code).join(", ")}`);
+    }
+    expect(defaultEffort).toBe("high");
+    expect(roleDefaults["judgment and prose"]).toBe("gpt-6.2-sol @high");
+    expect(roleDefaults["thermos reviewers"]).toBe("gpt-6.2-astra @high");
+    const panel = "gpt-6.2-astra @high, gpt-6.2-sol @xhigh, gpt-6.1-terra @max";
+    expect(roleDefaults["arena runners"]).toBe(panel);
+    expect(roleDefaults["interrogate reviewers"]).toBe(panel);
+    expect(mapping).toContain("panel vendors: any");
+  });
+
   test("the file stays one row per entry so a role change is a one-line diff", () => {
     const text = readFileSync(join(repoRoot, "plugins/pstack/models.json"), "utf8");
     expect(text.match(/^\s*\{ "/gm)).toHaveLength(raw.roles.length);
@@ -168,6 +183,14 @@ describe("parseModels", () => {
   test("a codex block that misses or adds a tier throws naming the tier", () => {
     expect(parse((p) => delete p.codex.strongest)).toThrow('models.json: codex has no example for tier "strongest"');
     expect(parse((p) => (p.codex.fastest = "gpt"))).toThrow('models.json: codex names "fastest", which is not a tier');
+  });
+
+  test("native Codex defaults require exactly one valid role entry per role and explicit efforts", () => {
+    expect(parse((p) => delete p.codex.roleDefaults["swarm workers"])).toThrow('codex roleDefaults is missing "swarm workers"');
+    expect(parse((p) => (p.codex.roleDefaults.unknown = "gpt-6.2-sol @high"))).toThrow('codex roleDefaults names unknown role "unknown"');
+    expect(parse((p) => (p.codex.roleDefaults["swarm workers"] = "gpt-6.2-sol @extreme"))).toThrow('codex roleDefaults "swarm workers" has invalid entry');
+    expect(parse((p) => (p.codex.roleDefaults["arena runners"] = "gpt-6.2-sol @high"))).toThrow('codex roleDefaults "arena runners" has the wrong number of model entries');
+    expect(parse((p) => (p.codex.defaultEffort = "extreme"))).toThrow("codex defaultEffort must be a reasoning effort");
   });
 
   test("a muse block that misses or adds a tier throws naming the tier", () => {

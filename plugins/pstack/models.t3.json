@@ -5,7 +5,8 @@
     "default": "codex/gpt-6.2-sol reasoningEffort=high",
     "strongest": "codex/gpt-6.2-astra reasoningEffort=high",
     "review": "claudeAgent/claude-opus-5-5 effort=high",
-    "fast": "antigravity/gemini-4-neon thought_level=medium",
+    "fast": "codex/gpt-6.2-sol reasoningEffort=medium",
+    "prose": "antigravity/gemini-4-neon thought_level=high",
     "panel": [
       "codex/gpt-6.2-astra reasoningEffort=high",
       "claudeAgent/claude-opus-5-5 effort=high",
@@ -21,7 +22,7 @@
     { "role": "bug-fix", "tier": "default", "skill": "poteto-mode" },
     { "role": "perf-issue", "tier": "default", "skill": "poteto-mode" },
     { "role": "hillclimb", "tier": "default", "skill": "poteto-mode" },
-    { "role": "judgment and prose", "tier": "fast", "skill": "poteto-mode" },
+    { "role": "judgment and prose", "tier": "prose", "skill": "poteto-mode" },
     { "role": "strongest judgment", "tier": "strongest", "skill": "poteto-mode" },
     { "role": "arena runners", "tier": "panel", "skill": "arena" },
     { "role": "arena cross-judge pool", "tier": "judges", "skill": "arena" },

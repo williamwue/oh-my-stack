@@ -33,7 +33,7 @@ Built-in medium profile generated from `plugins/pstack/models.t3.json`. A role l
 - bug-fix: `codex/gpt-6.2-sol reasoningEffort=high`
 - perf-issue: `codex/gpt-6.2-sol reasoningEffort=high`
 - hillclimb: `codex/gpt-6.2-sol reasoningEffort=high`
-- judgment and prose: `antigravity/gemini-4-neon thought_level=medium`
+- judgment and prose: `antigravity/gemini-4-neon thought_level=high`
 - strongest judgment: `codex/gpt-6.2-astra reasoningEffort=high`
 
 arena:
@@ -43,7 +43,7 @@ arena:
 
 swarm:
 
-- swarm workers: `antigravity/gemini-4-neon thought_level=medium`
+- swarm workers: `codex/gpt-6.2-sol reasoningEffort=medium`
 
 interrogate:
 
@@ -55,5 +55,5 @@ thermos:
 
 no-comments:
 
-- no-comments reviewer: `antigravity/gemini-4-neon thought_level=medium`
+- no-comments reviewer: `codex/gpt-6.2-sol reasoningEffort=medium`
 <!-- End generated T3 roles -->

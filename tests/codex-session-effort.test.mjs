@@ -23,7 +23,9 @@ function fixture() {
   const file = (id = "current", directory = sessions) => join(directory, `rollout-2026-10-30-${id}.jsonl`);
   const write = (text, id = "current") => writeFileSync(file(id), text);
   const run = (env = {}) => {
-    const result = spawnSync("node", [cli], { env: { ...process.env, CODEX_HOME: home, CODEX_THREAD_ID: "current", ...env }, encoding: "utf8" });
+    // Node 22 emits an ExperimentalWarning when the CLI imports node:sqlite.
+    // Keep the stderr assertion for the CLI itself, not the runtime's warning.
+    const result = spawnSync("node", ["--disable-warning=ExperimentalWarning", cli], { env: { ...process.env, CODEX_HOME: home, CODEX_THREAD_ID: "current", ...env }, encoding: "utf8" });
     expect(result.stderr).toBe("");
     return { status: result.status, value: JSON.parse(result.stdout) };
   };
