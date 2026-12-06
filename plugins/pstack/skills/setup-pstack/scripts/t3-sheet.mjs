@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const INHERIT = ["inherit-parent", "auto"];
 const HOOK_VALUES = ["on", "off"];
-const SHEET_DEFAULTS = 4;
+export const SHEET_DEFAULTS = 5;
 const LEVELS = ["low", "medium", "high", "xhigh"];
 const BUDGETS = { large: { offset: 1, label: "xhigh" }, medium: { offset: 0, label: "high" }, small: { offset: -1, label: "medium" } };
 
@@ -187,6 +187,110 @@ function budgetEntry(text, budget, defaultBudget, catalog) {
   });
 }
 
+// The built-in defaults each `# defaults` version wrote, by role. A role line
+// that still equals one of its version's presets was never chosen, so setup
+// moves it to the current default. Version 4 shipped four sets, because 3.1.1,
+// 3.1.2, and 3.2.1 changed defaults without raising the version.
+export const RELEASED_DEFAULTS = {
+  4: [
+    // 3.0.4 to 3.1.0
+    {
+      defaultBudget: "medium",
+      roles: {
+        "feature, refactoring": "codex/gpt-6.2-sol reasoningEffort=high",
+        "bug-fix": "codex/gpt-6.2-sol reasoningEffort=high",
+        "perf-issue": "codex/gpt-6.2-sol reasoningEffort=high",
+        "hillclimb": "codex/gpt-6.2-sol reasoningEffort=high",
+        "judgment and prose": "codex/gpt-6.2-sol reasoningEffort=high",
+        "arena runners": ["codex/gpt-6.2-astra reasoningEffort=medium", "claudeAgent/claude-opus-5-5 effort=medium", "antigravity/gemini-4-neon thought_level=high"],
+        "arena cross-judge pool": ["claudeAgent/claude-opus-5-5 effort=medium", "antigravity/gemini-4-neon thought_level=high"],
+        "swarm workers": "opencode/opencode-go/deepseek-v4.1-flash variant=high",
+        "interrogate reviewers": ["codex/gpt-6.2-astra reasoningEffort=medium", "claudeAgent/claude-opus-5-5 effort=medium", "antigravity/gemini-4-neon thought_level=high"],
+      },
+    },
+    // 3.1.1
+    {
+      defaultBudget: "medium",
+      roles: {
+        "feature, refactoring": "codex/gpt-6.2-sol reasoningEffort=high",
+        "bug-fix": "codex/gpt-6.2-sol reasoningEffort=high",
+        "perf-issue": "codex/gpt-6.2-sol reasoningEffort=high",
+        "hillclimb": "codex/gpt-6.2-sol reasoningEffort=high",
+        "judgment and prose": "codex/gpt-6.2-sol reasoningEffort=high",
+        "strongest judgment": "codex/gpt-6.2-astra reasoningEffort=high",
+        "arena runners": ["codex/gpt-6.2-astra reasoningEffort=medium", "claudeAgent/claude-opus-5-5 effort=medium", "antigravity/gemini-4-neon thought_level=high"],
+        "arena cross-judge pool": ["claudeAgent/claude-opus-5-5 effort=medium", "antigravity/gemini-4-neon thought_level=high"],
+        "swarm workers": "opencode/opencode-go/deepseek-v4.1-flash variant=high",
+        "interrogate reviewers": ["codex/gpt-6.2-astra reasoningEffort=medium", "claudeAgent/claude-opus-5-5 effort=medium", "antigravity/gemini-4-neon thought_level=high"],
+        "thermos reviewers": "codex/gpt-6.2-sol reasoningEffort=high",
+        "no-comments reviewer": "codex/gpt-6.2-sol reasoningEffort=high",
+      },
+    },
+    // 3.1.2 to 3.2.0
+    {
+      defaultBudget: "medium",
+      roles: {
+        "feature, refactoring": "codex/gpt-6.2-sol reasoningEffort=high",
+        "bug-fix": "codex/gpt-6.2-sol reasoningEffort=high",
+        "perf-issue": "codex/gpt-6.2-sol reasoningEffort=high",
+        "hillclimb": "codex/gpt-6.2-sol reasoningEffort=high",
+        "judgment and prose": "antigravity/gemini-4-neon thought_level=medium",
+        "strongest judgment": "codex/gpt-6.2-astra reasoningEffort=high",
+        "arena runners": ["codex/gpt-6.2-astra reasoningEffort=high", "claudeAgent/claude-opus-5-5 effort=high", "antigravity/gemini-4-neon thought_level=xhigh"],
+        "arena cross-judge pool": ["claudeAgent/claude-opus-5-5 effort=high", "antigravity/gemini-4-neon thought_level=xhigh"],
+        "swarm workers": "antigravity/gemini-4-neon thought_level=medium",
+        "interrogate reviewers": ["codex/gpt-6.2-astra reasoningEffort=high", "claudeAgent/claude-opus-5-5 effort=high", "antigravity/gemini-4-neon thought_level=xhigh"],
+        "thermos reviewers": "claudeAgent/claude-opus-5-5 effort=high",
+        "no-comments reviewer": "antigravity/gemini-4-neon thought_level=medium",
+      },
+    },
+    // 3.2.1
+    {
+      defaultBudget: "medium",
+      roles: {
+        "feature, refactoring": "codex/gpt-6.2-sol reasoningEffort=high",
+        "bug-fix": "codex/gpt-6.2-sol reasoningEffort=high",
+        "perf-issue": "codex/gpt-6.2-sol reasoningEffort=high",
+        "hillclimb": "codex/gpt-6.2-sol reasoningEffort=high",
+        "judgment and prose": "antigravity/gemini-4-neon thought_level=high",
+        "strongest judgment": "codex/gpt-6.2-astra reasoningEffort=high",
+        "arena runners": ["codex/gpt-6.2-astra reasoningEffort=high", "claudeAgent/claude-opus-5-5 effort=high", "antigravity/gemini-4-neon thought_level=xhigh"],
+        "arena cross-judge pool": ["claudeAgent/claude-opus-5-5 effort=high", "antigravity/gemini-4-neon thought_level=xhigh"],
+        "swarm workers": "codex/gpt-6.2-sol reasoningEffort=medium",
+        "interrogate reviewers": ["codex/gpt-6.2-astra reasoningEffort=high", "claudeAgent/claude-opus-5-5 effort=high", "antigravity/gemini-4-neon thought_level=xhigh"],
+        "thermos reviewers": "claudeAgent/claude-opus-5-5 effort=high",
+        "no-comments reviewer": "codex/gpt-6.2-sol reasoningEffort=medium",
+      },
+    },
+  ],
+  5: [
+    {
+      defaultBudget: "medium",
+      roles: {
+        "feature, refactoring": "codex/gpt-6.2-sol reasoningEffort=high",
+        "bug-fix": "codex/gpt-6.2-sol reasoningEffort=high",
+        "perf-issue": "codex/gpt-6.2-sol reasoningEffort=high",
+        "hillclimb": "codex/gpt-6.2-sol reasoningEffort=high",
+        "judgment and prose": "antigravity/gemini-4-neon thought_level=high",
+        "strongest judgment": "codex/gpt-6.2-astra reasoningEffort=high",
+        "arena runners": ["codex/gpt-6.2-astra reasoningEffort=high", "claudeAgent/claude-opus-5-5 effort=high", "antigravity/gemini-4-neon thought_level=xhigh"],
+        "arena cross-judge pool": ["claudeAgent/claude-opus-5-5 effort=high", "antigravity/gemini-4-neon thought_level=xhigh"],
+        "swarm workers": "codex/gpt-6.2-sol reasoningEffort=medium",
+        "interrogate reviewers": ["codex/gpt-6.2-astra reasoningEffort=high", "claudeAgent/claude-opus-5-5 effort=high", "antigravity/gemini-4-neon thought_level=xhigh"],
+        "thermos reviewers": "claudeAgent/claude-opus-5-5 effort=high",
+        "no-comments reviewer": "codex/gpt-6.2-sol reasoningEffort=medium",
+      },
+    },
+  ],
+};
+
+// The presets a sheet of `version` wrote for `role` at `budget`.
+function releasedPresets(role, version, budget, catalog) {
+  return (RELEASED_DEFAULTS[version] ?? []).flatMap(({ defaultBudget, roles }) => Object.hasOwn(roles, role)
+    ? [[roles[role]].flat().map((text) => budgetEntry(text, budget, defaultBudget, catalog)).join(", ")]
+    : []);
+}
+
 function releasedDefault(texts, role, version) {
   const ids = texts.map((text) => text.trim().split(/\s+/)[0]);
   const models = ids.map((id) => id.split("/").at(-1));
@@ -258,14 +362,16 @@ export function candidateSheet({ roles, tiers, defaultBudget, sessionHook }, {
     const defaults = [tiers[tier]].flat();
     const preset = (size) => defaults.map((text) => budgetEntry(text, size, defaultBudget, catalog)).join(", ");
     let value = byRole.get(role);
-    const oldPreset = version === SHEET_DEFAULTS && Object.hasOwn(BUDGETS, oldBudget) && !overrides.has(role)
-      ? preset(oldBudget)
-      : null;
+    const untouched = Object.hasOwn(BUDGETS, oldBudget) && !overrides.has(role);
+    const oldPreset = untouched && version === SHEET_DEFAULTS ? preset(oldBudget) : null;
     if (value && value !== oldPreset) {
       try {
         const texts = value.split(",").map((text) => text.trim());
         if (releasedDefault(texts, role, version)) {
           report(`Replaced the released default for ${role}`);
+          value = null;
+        } else if (untouched && version < SHEET_DEFAULTS && releasedPresets(role, version, oldBudget, catalog).includes(value)) {
+          if (value !== preset(budget)) report(`Replaced the released default for ${role}`);
           value = null;
         } else {
           const updated = texts.map((text) => migrateEntry(text, {
