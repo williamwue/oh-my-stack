@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## 3.2.2 - Migrate saved T3 model defaults
+
+`/setup-pstack` in T3 now moves a saved model sheet that kept the built-in defaults of an earlier OMS release to the current defaults. Sheets written by OMS 3.0.4 through 3.2.1 all recorded `# defaults: 4` although 3.1.1, 3.1.2, and 3.2.1 changed those defaults, so a rerun left them on the old models. Roles you chose yourself stay as they are. Sheets now record `# defaults: 5`, and a test fails when `models.t3.json` changes a default without a new sheet version. Rerun `/setup-pstack` in a T3 session to pick up the current defaults.
+
 ## 3.2.1 - OMS model profiles and test compatibility
 
 Align OMS's T3 and native Codex role defaults with the maintained model profiles. T3 uses Gemini 4 Neon at high reasoning for judgment and prose and GPT-6.2 Sol at medium reasoning for Swarm and comment review. Native Codex uses Sol at high for judgment and prose, Astra at high for Thermos, and Astra high, Sol xhigh, and Terra max for Arena and Interrogate. The generator validates and renders the native role defaults; existing user model sheets remain authoritative. The Codex session-effort tests also ignore Node 22's SQLite experimental warning without changing the production CLI.
