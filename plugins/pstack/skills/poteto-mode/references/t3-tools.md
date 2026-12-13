@@ -17,6 +17,7 @@ Read this file in full when T3 Code orchestration tools (`delegate_task`, `orche
 4. **Workspace isolation and review gates.**
    - Give parallel writers `isolation: "worktree"` (commit base work first). After completion, review the diff and merge its branch back.
    - End every reply that ran a playbook with a dispatch ledger: one line per delegated step naming the role and the `providerInstanceId/model` it ran on (or `in-thread: <reason>`).
+5. **End a turn only when every unblocked unit has a child or a recorded wake.** A child's completion wakes this thread, so once no child runs, only the user, a `watch_pull_request` watch, a `schedule_task` bound to this thread, or a `t3_background_wait` shell wakes it. Before you end a turn, start a `delegate_task` child for every unblocked unit, or note in the todolist or tracker why it waits and what will wake this thread for it. A turn that leaves an unblocked unit waiting on the user alone is a stop. Report it to the user as a stop, never as a finished round.
 
 ## T3 tool bridges
 

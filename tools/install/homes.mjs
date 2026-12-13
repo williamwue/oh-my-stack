@@ -118,6 +118,9 @@ export function discoverHomes({ env, home, claudeHomes = [], codexHomes = [], ki
   };
 
   for (const harness of ["claude", "codex"]) add({ harness, dir: join(home, HARNESSES[harness].home), from: "default" });
+  // Every OpenCode session reads one config folder, T3's included.
+  const xdg = trimmed(env.XDG_CONFIG_HOME);
+  add({ harness: "opencode", dir: join(xdg ? resolve(xdg) : join(home, ".config"), "opencode"), from: xdg ? "XDG_CONFIG_HOME" : "default", bin: "opencode" });
 
   const settingsPath = t3SettingsPath(env, home);
   const settings = readT3Settings(settingsPath);

@@ -5,10 +5,10 @@
 // writes ~/.gemini whatever GEMINI_HOME says, so the installer copies the
 // plugin tree into each profile itself. The older ACP runtime (1.4.x) that
 // earlier T3 releases installed loads no plugins or session-start hooks.
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
-import { check, pluginIntact, readJson, tempBeside } from "./common.mjs";
+import { check, pluginIntact, readJson, swapInCopy } from "./common.mjs";
 
 export const ANTIGRAVITY_MANIFEST = ".antigravity-plugin/plugin.json";
 // The install directory, which keys Antigravity's plugin namespace and enabled state in config.json.
@@ -64,16 +64,7 @@ export function installAntigravity(home, { pluginRoot, version, skills, platform
   if (before !== version || !intact(path, { pluginRoot, skills, platform })) {
     // T3 creates the profile private, and keeps it so when it starts the instance.
     mkdirSync(home.dir, { recursive: true, mode: 0o700 });
-    mkdirSync(dirname(path), { recursive: true });
-    // A whole tree swapped in by rename, so a session never loads half a plugin
-    // and files a release dropped do not linger.
-    const fresh = tempBeside(path);
-    cpSync(pluginRoot, fresh, { recursive: true });
-    writeFileSync(join(fresh, "hooks.json"), hooksFile(platform));
-    const old = existsSync(path) ? tempBeside(path) : undefined;
-    if (old) renameSync(path, old);
-    renameSync(fresh, path);
-    if (old) rmSync(old, { recursive: true, force: true });
+    swapInCopy(pluginRoot, path, (fresh) => writeFileSync(join(fresh, "hooks.json"), hooksFile(platform)));
     steps.push(before === undefined ? `installed ${version}` : before === version ? `reinstalled ${version}, whose files were missing or changed` : `updated ${before} to ${version}`);
   }
   if (existsSync(legacyPath)) {

@@ -95,6 +95,12 @@ test("routes only while every registered pstack skill belongs to the plugin", as
     await context(root);
     expect(root.system[0].text).toBe(readFileSync(new URL("../plugins/pstack/hooks/session-start-opencode.md", import.meta.url), "utf8"));
     expect(root.system[0].text).not.toMatch(/pstack:/);
+    mkdirSync(join(dir, "t3-pstack"), { recursive: true });
+    writeFileSync(join(dir, "t3-pstack", "models.md"), "# budget: medium (high)\nfeature, refactoring: codex/gpt-6.2-sol reasoningEffort=high\n");
+    const t3Root = { sessionID: "root", system: [{ type: "text", text: "## T3 Code orchestration\n" }] };
+    await context(t3Root);
+    expect(t3Root.system[1].text).toContain("<T3_PSTACK_MODELS");
+    expect(t3Root.system[1].text).toContain("feature, refactoring: codex/gpt-6.2-sol reasoningEffort=high");
     const child = { sessionID: "child", system: [] };
     await context(child);
     expect(child.system).toEqual([]);

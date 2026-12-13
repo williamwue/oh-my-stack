@@ -155,7 +155,7 @@ describe("regions", () => {
   });
 
   test("regenerating the README runtime list preserves following sentences", () => {
-    const file = "README.md";
+    const file = "README.upstream.md";
     const source = readFileSync(join(repoRoot, file), "utf8");
     const text = source.replace(
       /^(pstack provides automatic routing on ).+?(?= The runtimes deliver)/m,

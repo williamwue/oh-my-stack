@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,12 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const skillsDir = join(root, "skills");
 const agentsDir = join(root, "agents");
 
+// The heading of T3 Code's orchestration instructions (provider-core's
+// orchestrationInstructions.ts).
+export const T3_HEADING = "## T3 Code orchestration";
+
+const inOrca = (env) => Boolean(env.ORCA_AGENT_SESSION_ID || env.ORCA_PANE_KEY);
+
 function readFrontmatter(path) {
   const text = readFileSync(path, "utf8");
   const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
@@ -16,11 +22,17 @@ function readFrontmatter(path) {
 }
 
 function readSkills() {
-  return readdirSync(skillsDir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => {
-    const path = join(skillsDir, entry.name, "SKILL.md");
-    const { metadata, body } = readFrontmatter(path);
-    return { id: `pstack-${entry.name}`, name: metadata.name, description: metadata.description, path, content: body };
-  });
+  return readdirSync(skillsDir, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        (entry.isDirectory() || (entry.isSymbolicLink() && statSync(join(skillsDir, entry.name), { throwIfNoEntry: false })?.isDirectory())) &&
+        existsSync(join(skillsDir, entry.name, "SKILL.md")),
+    )
+    .map((entry) => {
+      const path = join(skillsDir, entry.name, "SKILL.md");
+      const { metadata, body } = readFrontmatter(path);
+      return { id: `pstack-${entry.name}`, name: metadata.name, description: metadata.description, path, content: body };
+    });
 }
 
 // Each bundled agent keeps its Claude Code name, such as pstack:poteto-agent,
@@ -32,14 +44,46 @@ function readAgents() {
   });
 }
 
+function configRoot() {
+  return process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
+}
+
 function hookEnabled() {
-  const config = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
-  return !isSessionHookOff(readSheetText(join(config, "opencode", "pstack-models.md")));
+  return !isSessionHookOff(readSheetText(join(configRoot(), "opencode", "pstack-models.md")));
+}
+
+function t3ModelContext() {
+  const sheetPath = join(configRoot(), "t3-pstack", "models.md");
+  const text = readSheetText(sheetPath);
+  if (!text || isSessionHookOff(text)) return "";
+  const lines = text.split("\n");
+  const roles = lines.filter((line) => /^[a-z][a-z ,-]*: /.test(line) && !line.startsWith("session hook: "));
+  if (!roles.length) return "";
+  const meta = lines.filter((line) => /^# (defaults|budget):/.test(line));
+  const intro = readFileSync(join(root, "hooks", "session-start-t3-models.md"), "utf8").trimEnd();
+  return `\n<T3_PSTACK_MODELS path="${sheetPath}">\n${intro}\n${[...meta, ...roles].join("\n")}\n</T3_PSTACK_MODELS>\n`;
 }
 
 export default {
   id: "pstack",
+  async server() {
+    if (inOrca(process.env)) return {};
+    const mandate = readFileSync(join(root, "hooks", "session-start-opencode.md"), "utf8");
+    return {
+      config: async (config) => {
+        config.skills ??= {};
+        config.skills.paths = [...(config.skills.paths ?? []), skillsDir];
+      },
+      "experimental.chat.system.transform": async (_input, output) => {
+        if (!hookEnabled()) return;
+        const systemText = (output.system ?? []).join("\n");
+        const t3 = systemText.includes(T3_HEADING) ? t3ModelContext() : "";
+        output.system.push(mandate + t3);
+      },
+    };
+  },
   async setup(ctx) {
+    if (!ctx.session || inOrca(process.env)) return;
     const skills = readSkills();
     const mandate = readFileSync(join(root, "hooks", "session-start-opencode.md"), "utf8");
     await ctx.skill.transform((editor) => {
@@ -53,7 +97,9 @@ export default {
       if (session.parentID || !hookEnabled()) return;
       const installed = new Map((await ctx.skill.list()).data.map((skill) => [skill.id, skill.path]));
       if (skills.some((skill) => installed.get(skill.id) !== skill.path)) return;
-      event.system.push({ type: "text", text: mandate });
+      const systemText = (event.system ?? []).map((part) => part.text ?? "").join("\n");
+      const t3 = systemText.includes(T3_HEADING) ? t3ModelContext() : "";
+      event.system.push({ type: "text", text: mandate + t3 });
     });
     // Last, so a failure here cannot cost the routing hook. The agent editor has
     // no add: update creates an agent it does not have yet, as a primary agent
