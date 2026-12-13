@@ -43,6 +43,7 @@ import { doctorCodex, installCodex } from "./install/codex.mjs";
 import { check, hasCli, HOME_REPO, installHint, npxOrigin, parseSource, readJson } from "./install/common.mjs";
 import { discoverHomes } from "./install/homes.mjs";
 import { doctorKiro, installKiro } from "./install/kiro.mjs";
+import { doctorOpenCode, installOpenCode } from "./install/opencode.mjs";
 import { doctorSheet, moveSheet, sheetPath } from "./install/sheet.mjs";
 import { FROZEN_HOOKS } from "./plugin.mjs";
 
@@ -51,6 +52,7 @@ const HARNESSES = {
   codex: { name: "Codex", install: installCodex, doctor: doctorCodex },
   antigravity: { name: "Antigravity", install: installAntigravity, doctor: doctorAntigravity },
   kiro: { name: "Kiro", install: installKiro, doctor: doctorKiro },
+  opencode: { name: "OpenCode", install: installOpenCode, doctor: doctorOpenCode },
 };
 // Released versions read a model sheet only in Claude Code and Codex homes.
 const SHEET_HARNESSES = new Set(["claude", "codex"]);

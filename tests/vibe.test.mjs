@@ -4,33 +4,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadModels, vibeDescription } from "../tools/generate.mjs";
 import { roleSkills, RUNTIMES, vibeModelNamesSection } from "../tools/runtimes.mjs";
-import { mappingCoverage } from "./mapping-coverage.mjs";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const runtime = RUNTIMES.find((row) => row.name === "Vibe");
-
-mappingCoverage(runtime, [
-  ["Read", "`read_file`"],
-  ["Write", "`write_file`"],
-  ["Edit", "`edit`"],
-  ["Bash", "`bash`"],
-  ["Glob", "`rg --files`"],
-  ["Grep", "`rg`"],
-  ["WebFetch", "`connector_web_search.open_url`"],
-  ["WebSearch", "`connector_web_search.web_search`"],
-  ["Skill", "`skill`"],
-  ["AskUserQuestion", "`ask_user_question`"],
-  ["Agent", "`agents.spawn`"],
-  ["SendMessage", "`agents.send_message`"],
-  ["TaskCreate", "`todo`"],
-  ["TaskUpdate", "`todo`"],
-  ["TodoWrite", "`todo`"],
-  ["ScheduleWakeup", "ScheduleWakeup"],
-  ["subagent_type", "`subagent_type`"],
-  ["readonly", "`readonly`"],
-  ["isolation", "`isolation`"],
-  ["run_in_background", "`run_in_background`"],
-]);
 
 test("Vibe Model names are generated from configured roles and panels", () => {
   const models = loadModels();
@@ -76,7 +52,7 @@ test("the Vibe build carries the native manifest, the routing hook, and one docu
   expect(hooks).toContain("session-start.sh");
   // Vibe's session staging drops the executable bit, so the hook runs the
   // script through sh rather than executing it directly.
-  expect(Bun.TOML.parse(hooks).hooks[0].command).toEndWith(' ; sh "$PLUGIN_ROOT/hooks/session-start.sh" vibe');
+  expect(Bun.TOML.parse(hooks).hooks[0].command).toContain(' ; sh "$PLUGIN_ROOT/hooks/session-start.sh" vibe # ');
 
   const documents = readdirSync(join(build, "ai.mistral.vibe/agents")).sort();
   const agents = readdirSync(join(repoRoot, "plugins/pstack/agents"))

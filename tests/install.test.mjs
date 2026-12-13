@@ -31,6 +31,7 @@ import { AppServer, pinCheck } from "../tools/install/codex.mjs";
 import { npxOrigin, parseSource, writeAtomic } from "../tools/install/common.mjs";
 import { antigravityProfile, discoverHomes } from "../tools/install/homes.mjs";
 import { doctorKiro, installKiro } from "../tools/install/kiro.mjs";
+import { doctorOpenCode, entryFile, installOpenCode } from "../tools/install/opencode.mjs";
 import { doctorSheet, moveSheet } from "../tools/install/sheet.mjs";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -91,6 +92,7 @@ describe("discoverHomes", () => {
       homes: [
         { harness: "claude", dir: "/home/u/.claude", from: ["default", "T3 instance claudeAgent"], bin: "claude" },
         { harness: "codex", dir: "/home/u/.codex", from: ["default", "T3 instance codex"], bin: "codex" },
+        { harness: "opencode", dir: "/home/u/.config/opencode", from: ["default"], bin: "opencode" },
         { harness: "claude", dir: "/home/u/.claude_pool", from: ["T3 instance claude_pool", "--claude-home"], bin: "/opt/bin/claude" },
         { harness: "claude", dir: "/opt/claude-env", from: ["T3 instance claude_env"], bin: "claude" },
         { harness: "codex", dir: "/home/u/.codex-pool", from: ["T3 instance codex_pool (disabled)"], bin: "codex" },
@@ -113,7 +115,7 @@ describe("discoverHomes", () => {
     const found = discoverHomes({ env: { T3CODE_HOME: t3 }, home: "/home/u" });
     // T3's own profile for the default instance, as this machine's T3 named it.
     const profiles = join(t3, "userdata/providers/antigravity");
-    expect(found.homes.slice(2)).toEqual([
+    expect(found.homes.slice(3)).toEqual([
       {
         harness: "antigravity",
         dir: join(profiles, "ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32"),
@@ -141,7 +143,7 @@ describe("discoverHomes", () => {
       projectSettingsOverrides: { web: { providerInstances: { kiro: { enabled: true } } } },
     });
     const found = discoverHomes({ env: { T3CODE_HOME: t3 }, home: "/home/u" });
-    expect(found.homes.slice(2)).toEqual([
+    expect(found.homes.slice(3)).toEqual([
       { harness: "kiro", dir: "/home/u/.kiro", from: ["T3 instance kiro (disabled)"], bin: "kiro-cli" },
       { harness: "kiro", dir: "/home/u/.kiro-work", from: ["T3 instance kiro_work"], bin: "/home/u/bin/kiro-cli" },
     ]);
@@ -162,7 +164,7 @@ describe("discoverHomes", () => {
 
   test("finds the shell's KIRO_HOME and each --kiro-home", () => {
     const found = discoverHomes({ env: { T3CODE_HOME: tmp(), KIRO_HOME: "/srv/kiro" }, home: "/home/u", kiroHomes: ["~/.kiro-alt", "/srv/kiro"] });
-    expect(found.homes.slice(2)).toEqual([
+    expect(found.homes.slice(3)).toEqual([
       { harness: "kiro", dir: "/srv/kiro", from: ["KIRO_HOME", "--kiro-home"], bin: "kiro-cli" },
       { harness: "kiro", dir: "/home/u/.kiro-alt", from: ["--kiro-home"], bin: "kiro-cli" },
     ]);
@@ -174,7 +176,7 @@ describe("discoverHomes", () => {
     mkdirSync(join(root, "x/c"));
     symlinkSync(join(root, "x/y"), join(root, "link-b"));
     const found = discoverHomes({ env: { T3CODE_HOME: tmp(), KIRO_HOME: `${root}/link-b/../c` }, home: "/home/u" });
-    expect(found.homes.slice(2)).toEqual([{ harness: "kiro", dir: join(root, "c"), from: ["KIRO_HOME"], bin: "kiro-cli" }]);
+    expect(found.homes.slice(3)).toEqual([{ harness: "kiro", dir: join(root, "c"), from: ["KIRO_HOME"], bin: "kiro-cli" }]);
   });
 
   test("expands a leading ~ in an instance's home variable and binary as T3 does", () => {
@@ -186,7 +188,7 @@ describe("discoverHomes", () => {
       },
     });
     const { homes } = discoverHomes({ env: { T3CODE_HOME: t3 }, home: "/home/u" });
-    expect(homes.slice(2)).toEqual([
+    expect(homes.slice(3)).toEqual([
       { harness: "claude", dir: "/home/u/.claude-env", from: ["T3 instance claude_env"], bin: "/home/u/bin/claude" },
       { harness: "codex", dir: "/home/u/.codex-env", from: ["T3 instance codex_env"], bin: "codex" },
     ]);
@@ -210,6 +212,7 @@ describe("discoverHomes", () => {
       homes: [
         { harness: "claude", dir: "/home/u/.claude", from: ["default"], bin: "claude" },
         { harness: "codex", dir: "/home/u/.codex", from: ["default"], bin: "codex" },
+        { harness: "opencode", dir: "/home/u/.config/opencode", from: ["default"], bin: "opencode" },
       ],
       settings: { path: join(t3, "userdata/settings.json"), instances: 0, error: "not found", secrets: [] },
     });
@@ -645,7 +648,7 @@ describe("the model sheet", () => {
       {
         name: "model defaults",
         ok: true,
-        detail: "built-in medium profile (pass --catalog to check targets)",
+        detail: "built-in small profile (pass --catalog to check targets)",
       },
     ]);
     mkdirSync(join(sheet, ".."), { recursive: true });
@@ -675,12 +678,12 @@ describe("the model sheet", () => {
     };
 
     writeFileSync(catalog, fixture);
-    expect(run()).toEqual({ status: 0, checks: [{ name: "model defaults", ok: true, detail: "built-in medium profile matches the catalog" }] });
+    expect(run()).toEqual({ status: 0, checks: [{ name: "model defaults", ok: true, detail: "built-in small profile matches the catalog" }] });
     const missingAstra = JSON.parse(fixture);
     const codexModels = missingAstra.providers.find((p) => p.providerInstanceId === "codex").models;
-    missingAstra.providers.find((p) => p.providerInstanceId === "codex").models = codexModels.filter((m) => m.id !== "gpt-6.2-astra");
+    missingAstra.providers.find((p) => p.providerInstanceId === "codex").models = codexModels.filter((m) => m.id !== "gpt-6.3-astra");
     writeFileSync(catalog, JSON.stringify(missingAstra));
-    const unavailable = 'strongest judgment (no line, tier default): codex/gpt-6.2-astra: "codex" does not list model "gpt-6.2-astra"';
+    const unavailable = 'feature, refactoring (no line, tier default): codex/gpt-6.3-astra: "codex" does not list model "gpt-6.3-astra"';
     const rMissing = run();
     expect(rMissing.status).toBe(1);
     expect(rMissing.checks[0].name).toBe("model defaults");
@@ -698,9 +701,14 @@ describe("the model sheet", () => {
     writeFileSync(
       sheet,
       [
+        "feature, refactoring: auto",
         "bug-fix: auto",
-        "strongest judgment: inherit-parent",
+        "perf-issue: auto",
+        "hillclimb: auto",
+        "judgment and prose: auto",
+        "swarm workers: auto",
         "arena runners: claudeAgent/claude-opus-5-5 effort=high, antigravity/gemini-4-neon thought_level=xhigh",
+        "arena cross-judge pool: claudeAgent/claude-opus-5-5 effort=high, antigravity/gemini-4-neon thought_level=xhigh",
         "interrogate reviewers: claudeAgent/claude-opus-5-5 effort=high, antigravity/gemini-4-neon thought_level=xhigh",
       ].join("\n") + "\n",
     );
@@ -1338,5 +1346,37 @@ describe("npxOrigin", () => {
       ok: false,
       detail: "someone/t3-pstack, which is neither williamwue/oh-my-stack nor --source",
     });
+  });
+});
+
+describe("OpenCode", () => {
+  const pluginRoot = join(repoRoot, "plugins/pstack");
+  const version = JSON.parse(readFileSync(join(pluginRoot, ".claude-plugin/plugin.json"), "utf8")).version;
+  const skills = new Map(
+    readdirSync(join(pluginRoot, "skills"), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map(({ name }) => [name, readFileSync(join(pluginRoot, "skills", name, "SKILL.md"), "utf8")]),
+  );
+
+  test("copies the plugin from a symlinked source, writes plugins/pstack.js, removes legacy t3-pstack, and converges", () => {
+    const dir = tmp();
+    const linkedSource = join(tmp(), "plugin-link");
+    symlinkSync(pluginRoot, linkedSource);
+    mkdirSync(join(dir, "t3-pstack"), { recursive: true });
+    mkdirSync(join(dir, "plugins"), { recursive: true });
+    writeFileSync(join(dir, "plugins/t3-pstack.js"), "// legacy\n");
+    const home = { harness: "opencode", dir, from: ["default"], bin: "opencode" };
+    const opts = { pluginRoot: linkedSource, version, skills, hint: "rerun install" };
+
+    expect(doctorOpenCode(home, opts).some((c) => !c.ok)).toBe(true);
+    const first = installOpenCode(home, opts);
+    expect(first).toContain(`installed ${version}`);
+    expect(first).toContain(`wrote ${join(dir, "plugins/pstack.js")}`);
+    expect(lstatSync(join(dir, "pstack")).isSymbolicLink()).toBe(false);
+    expect(readFileSync(join(dir, "plugins/pstack.js"), "utf8")).toBe(entryFile(join(dir, "pstack")));
+    expect(existsSync(join(dir, "t3-pstack"))).toBe(false);
+    expect(existsSync(join(dir, "plugins/t3-pstack.js"))).toBe(false);
+    expect(doctorOpenCode(home, opts).every((c) => c.ok)).toBe(true);
+    expect(installOpenCode(home, opts)).toEqual([]);
   });
 });

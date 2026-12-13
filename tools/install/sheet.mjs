@@ -94,7 +94,7 @@ export function doctorSheet(sheet, homes, { catalog, roles, tiers, retired = [],
       );
     }
     if (!catalog) {
-      return old.length ? checks : [check("model defaults", true, "built-in medium profile (pass --catalog to check targets)")];
+      return old.length ? checks : [check("model defaults", true, "built-in small profile (pass --catalog to check targets)")];
     }
     for (const path of old) {
       const problems = validate(parseSheet(readFileSync(path, "utf8")));
@@ -102,7 +102,7 @@ export function doctorSheet(sheet, homes, { catalog, roles, tiers, retired = [],
     }
     if (!old.length || old.length < paths.length) {
       const problems = validate([]);
-      checks.push(check("model defaults", problems.length === 0, problems.join("; ") || "built-in medium profile matches the catalog", SETUP_HINT));
+      checks.push(check("model defaults", problems.length === 0, problems.join("; ") || "built-in small profile matches the catalog", SETUP_HINT));
     }
     return checks;
   }

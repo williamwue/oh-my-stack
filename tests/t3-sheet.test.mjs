@@ -328,32 +328,30 @@ describe("t3-sheet.mjs CLI", () => {
     expect(run(script, "bug-fix: grok/grok-4.7 reasoningEffort=xhigh\n").status).toBe(0);
   }, CLI_TIMEOUT);
 
-  test("fresh medium produces the documented seats and repeating it preserves every option", () => {
-    const { stdout, stderr } = candidate("medium");
-    const sol = "codex/gpt-6.2-sol reasoningEffort=high";
-    const astra = "codex/gpt-6.2-astra reasoningEffort=high";
+  test("fresh small produces the documented seats and repeating it preserves every option", () => {
+    const { stdout, stderr } = candidate("small");
+    const astra = "codex/gpt-6.3-astra reasoningEffort=medium";
+    const astraDeep = "codex/gpt-6.3-astra reasoningEffort=high";
+    const astraFast = "codex/gpt-6.3-astra reasoningEffort=low";
+    const neonProse = "antigravity/gemini-4-neon thought_level=medium";
+    const neonJudge = "antigravity/gemini-4-neon thought_level=high";
+    const carbonPanel = "antigravity/gemini-4-carbon thought_level=high";
     const opus = "claudeAgent/claude-opus-5-5 effort=high";
-    const neonProse = "antigravity/gemini-4-neon thought_level=high";
-    const solFast = "codex/gpt-6.2-sol reasoningEffort=medium";
-    const neonPanel = "antigravity/gemini-4-neon thought_level=xhigh";
-    const panel = `${astra}, ${opus}, ${neonPanel}`;
+    const panel = `${astraDeep}, ${opus}, ${carbonPanel}`;
     expect(stderr).toBe("");
     expect(parseSheet(stdout).map(({ key, value }) => [key, value])).toEqual([
-      ["feature, refactoring", sol],
-      ["bug-fix", sol],
-      ["perf-issue", sol],
-      ["hillclimb", sol],
+      ["feature, refactoring", astra],
+      ["bug-fix", astraDeep],
+      ["perf-issue", astraDeep],
+      ["hillclimb", astraDeep],
       ["judgment and prose", neonProse],
-      ["strongest judgment", astra],
       ["arena runners", panel],
-      ["arena cross-judge pool", `${opus}, ${neonPanel}`],
-      ["swarm workers", solFast],
+      ["arena cross-judge pool", `${opus}, ${neonJudge}, ${astraDeep}`],
+      ["swarm workers", astraFast],
       ["interrogate reviewers", panel],
-      ["thermos reviewers", opus],
-      ["no-comments reviewer", solFast],
       ["session hook", "on"],
     ]);
-    expect(candidate("medium", stdout)).toMatchObject({ stdout, stderr: "" });
+    expect(candidate("small", stdout)).toMatchObject({ stdout, stderr: "" });
   }, CLI_TIMEOUT);
 
   test("large and small adjust preset effort and preserve explicit targets and hook settings", () => {
@@ -363,14 +361,14 @@ describe("t3-sheet.mjs CLI", () => {
       .replace(/^perf-issue: .+$/m, "perf-issue: codex/gpt-6.2-sol reasoningEffort=medium")
       .replace("session hook: on", "session hook: off");
     const large = candidate("large", medium).stdout;
-    expect(large).toContain("feature, refactoring: codex/gpt-6.2-sol reasoningEffort=xhigh");
-    expect(large).toContain("arena runners: codex/gpt-6.2-astra reasoningEffort=xhigh, claudeAgent/claude-opus-5-5 effort=xhigh, antigravity/gemini-4-neon thought_level=xhigh");
-    expect(large).toContain("swarm workers: codex/gpt-6.2-sol reasoningEffort=high");
+    expect(large).toContain("feature, refactoring: codex/gpt-6.3-astra reasoningEffort=xhigh");
+    expect(large).toContain("arena runners: codex/gpt-6.3-astra reasoningEffort=xhigh, claudeAgent/claude-opus-5-5 effort=xhigh, antigravity/gemini-4-carbon thought_level=high");
+    expect(large).toContain("swarm workers: codex/gpt-6.3-astra reasoningEffort=high");
     expect(large).toContain("judgment and prose: antigravity/gemini-4-neon thought_level=xhigh");
     const small = candidate("small", large).stdout;
-    expect(small).toContain("feature, refactoring: codex/gpt-6.2-sol reasoningEffort=medium");
-    expect(small).toContain("arena runners: codex/gpt-6.2-astra reasoningEffort=medium, claudeAgent/claude-opus-5-5 effort=medium, antigravity/gemini-4-neon thought_level=high");
-    expect(small).toContain("swarm workers: codex/gpt-6.2-sol reasoningEffort=low");
+    expect(small).toContain("feature, refactoring: codex/gpt-6.3-astra reasoningEffort=medium");
+    expect(small).toContain("arena runners: codex/gpt-6.3-astra reasoningEffort=high, claudeAgent/claude-opus-5-5 effort=high, antigravity/gemini-4-carbon thought_level=high");
+    expect(small).toContain("swarm workers: codex/gpt-6.3-astra reasoningEffort=low");
     expect(small).toContain("judgment and prose: antigravity/gemini-4-neon thought_level=medium");
     for (const sheet of [large, small]) {
       expect(sheet).toContain("bug-fix: auto");
@@ -381,22 +379,22 @@ describe("t3-sheet.mjs CLI", () => {
     expect(candidate("medium", small).stdout).toBe(medium);
   }, CLI_TIMEOUT);
 
-  test("large uses an available lower effort while medium requires its exact built-in option", () => {
+  test("large uses an available lower effort while small requires its exact built-in option", () => {
     const limited = structuredClone(catalog);
-    const sol = limited.providers.find((p) => p.providerInstanceId === "codex").models.find((m) => m.id === "gpt-6.2-sol");
-    sol.options[0].values = ["low", "medium", "high"];
+    const astra = limited.providers.find((p) => p.providerInstanceId === "codex").models.find((m) => m.id === "gpt-6.3-astra");
+    astra.options[0].values = ["low", "medium", "high"];
     const path = join(dir, "limited.json");
     writeFileSync(path, JSON.stringify(limited));
     const runCandidate = (budget) => spawnSync("node", [script, "--candidate", budget, path], { encoding: "utf8" });
     const large = runCandidate("large");
     expect(large.status, large.stderr).toBe(0);
-    expect(large.stdout).toContain("feature, refactoring: codex/gpt-6.2-sol reasoningEffort=high");
-    sol.options[0].values = ["low", "medium"];
+    expect(large.stdout).toContain("feature, refactoring: codex/gpt-6.3-astra reasoningEffort=high");
+    astra.options[0].values = ["low"];
     writeFileSync(path, JSON.stringify(limited));
-    const medium = runCandidate("medium");
-    expect(medium.status).toBe(1);
-    expect(medium.stderr).toContain("reasoningEffort=high is not one of low, medium");
-    expect(medium.stdout).toContain("feature, refactoring: codex/gpt-6.2-sol reasoningEffort=high");
+    const small = runCandidate("small");
+    expect(small.status).toBe(1);
+    expect(small.stderr).toContain("reasoningEffort=medium is not one of low");
+    expect(small.stdout).toContain("feature, refactoring: codex/gpt-6.3-astra reasoningEffort=medium");
   }, CLI_TIMEOUT);
 
   test("migrates released default signatures and preserves current Neon high and explicit options", () => {
@@ -410,11 +408,11 @@ describe("t3-sheet.mjs CLI", () => {
       "how explorer: auto",
     ].join("\n");
     const { stdout, stderr } = candidate("medium", old);
-    expect(stdout).toContain("bug-fix: codex/gpt-6.2-sol reasoningEffort=high");
-    expect(stdout).toContain("swarm workers: codex/gpt-6.2-sol reasoningEffort=medium");
-    expect(stdout).toContain("arena runners: codex/gpt-6.2-astra reasoningEffort=high");
-    expect(stdout).toContain("arena cross-judge pool: claudeAgent/claude-opus-5-5 effort=high, antigravity/gemini-4-neon thought_level=xhigh");
-    expect(stdout).toContain("interrogate reviewers: claudeAgent/claude-opus-5-5 effort=medium, antigravity/gemini-4-neon thought_level=xhigh");
+    expect(stdout).toContain("bug-fix: codex/gpt-6.3-astra reasoningEffort=xhigh");
+    expect(stdout).toContain("swarm workers: codex/gpt-6.3-astra reasoningEffort=medium");
+    expect(stdout).toContain("arena runners: codex/gpt-6.3-astra reasoningEffort=xhigh, claudeAgent/claude-opus-5-5 effort=xhigh, antigravity/gemini-4-carbon thought_level=high");
+    expect(stdout).toContain("arena cross-judge pool: claudeAgent/claude-opus-5-5 effort=xhigh, antigravity/gemini-4-neon thought_level=xhigh, codex/gpt-6.3-astra reasoningEffort=xhigh");
+    expect(stdout).toContain("interrogate reviewers: claudeAgent/claude-opus-5-5 effort=medium, antigravity/gemini-4-carbon thought_level=high");
     expect(stderr).toContain("Dropped line 7 (how explorer)");
 
     const panel = "interrogate reviewers: claudeAgent/claude-opus-5-5 effort=high fastMode=true, antigravity/gemini-4-neon thought_level=high";

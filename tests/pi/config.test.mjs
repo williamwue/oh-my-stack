@@ -27,6 +27,21 @@ test("depth comes from the reader on each use and PI_CODING_AGENT_DIR moves the 
   expect(defaultSettings(() => 0, "").agentDir).toBe(join(homedir(), ".pi", "agent"));
 });
 
+test.each(["minimax", "minimax-cn"])("MiniMax aliases stay on %s across Pi catalog versions", (provider) => {
+  const settings = defaultSettings(() => 0);
+  const parent = `${provider}/parent`;
+  const catalog = { find: (p, id) => p === provider && id === "MiniMax-M4" ? { id } : undefined };
+  const oldCatalog = { find: () => undefined };
+  expect(resolveModel("fable", settings, undefined, parent, catalog)).toBe(`${provider}/MiniMax-M4`);
+  expect(resolveModel("fable", settings, undefined, parent, oldCatalog)).toBe(`${provider}/MiniMax-M3`);
+  expect(resolveModel("opus", settings, undefined, parent, catalog)).toBe(`${provider}/MiniMax-M3`);
+  for (const alias of ["sonnet", "haiku"]) {
+    expect(resolveModel(alias, settings, undefined, parent, catalog)).toBe(`${provider}/MiniMax-M3.1-Flash`);
+  }
+  const sheet = parseSheet("pi models: fable=custom/model");
+  expect(resolveModel("fable", settings, sheet, parent, catalog)).toBe("custom/model");
+});
+
 test.each(["openai", "openai-codex"])("OpenAI aliases prefer the 6.2 model in %s when its catalog lists it", (provider) => {
   const settings = defaultSettings(() => 0);
   const parent = `${provider}/parent`;
@@ -67,6 +82,13 @@ test("only an exact pi agent host: orca line runs agents in Orca terminals", () 
   expect(parseSheet("pi agent host: hc\npi agent host: orca\n")).toMatchObject({ hcHost: true, orcaHost: true });
   for (const sheet of ["bug-fix: opus\n", "pi agent host: hc\n", "pi agent host: orca \n", "agent host: orca\n", "pi agent host: Orca\n"]) {
     expect({ sheet, orca: parseSheet(sheet).orcaHost }).toEqual({ sheet, orca: false });
+  }
+});
+
+test("only an exact pi agent host: rex line runs agents in Rex tabs", () => {
+  expect(parseSheet("bug-fix: opus\r\npi agent host: rex\r\n").rexHost).toBe(true);
+  for (const sheet of ["bug-fix: opus\n", "pi agent host: orca\n", "pi agent host: rex \n", "agent host: rex\n", "pi agent host: Rex\n"]) {
+    expect({ sheet, rex: parseSheet(sheet).rexHost }).toEqual({ sheet, rex: false });
   }
 });
 

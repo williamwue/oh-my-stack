@@ -3,7 +3,7 @@
 // shape of a doctor check.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, chownSync, existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, chownSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, extname, join, resolve } from "node:path";
 
@@ -214,6 +214,20 @@ export function runCli(bin, args, env) {
 // A path beside `path` that nothing holds. Creating it with the `wx` flag or
 // symlinkSync fails rather than replace a file someone else put there.
 export const tempBeside = (path) => join(dirname(path), `.${basename(path)}.${randomUUID()}.t3-pstack.tmp`);
+
+// Replaces `path` with a copy of the plugin at `pluginRoot`, which `fill` may
+// add files to first. The whole tree is swapped in by rename, so a session
+// never loads half a plugin and files a release dropped do not linger.
+export function swapInCopy(pluginRoot, path, fill = () => {}) {
+  mkdirSync(dirname(path), { recursive: true });
+  const fresh = tempBeside(path);
+  cpSync(realpathSync(pluginRoot), fresh, { recursive: true });
+  fill(fresh);
+  const old = lstatSync(path, { throwIfNoEntry: false }) ? tempBeside(path) : undefined;
+  if (old) renameSync(path, old);
+  renameSync(fresh, path);
+  if (old) rmSync(old, { recursive: true, force: true });
+}
 
 // A crash between the write and the rename leaves the old file whole. The
 // rename lands on the symlink's target, so a settings file one home links
