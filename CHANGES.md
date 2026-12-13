@@ -2,6 +2,14 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## 3.3.0 - Upgrade upstreams and update T3 model defaults
+
+Merge [pstack-claude v0.9.185](https://github.com/michael-denyer/pstack-claude/compare/v0.9.176...v0.9.185) for `watch-pr` cancel-in-progress race fixes, `session hook: off` role-line retention on Antigravity/Copilot/Muse, Codex interactive `create_goal` wake-up verdicts, Claude Code cloud-session REST PR creation, `log.sh` local git exclude, and OpenCode/Pi/Freehand improvements while keeping OMS's T3 model injection and `--settle` review window.
+
+Adapt [t3-pstack v2.11.1](https://github.com/chhoumann/t3-pstack/releases/tag/v2.11.1) fixes for OMS: drop `displayName` from Claude Code's `plugin.json` so Claude Code 2.1.340+ accepts the manifest, add the T3 coordinator stop-and-wake rule to `t3-tools.md`, harden symlink copying in `swapInCopy`, and add unified OpenCode T3 support (model injection when `## T3 Code orchestration` is present, plus `tools/install/opencode.mjs`). OMS intentionally does not adopt `t3-pstack` 3.0.0's manual per-instance launch-arg isolation.
+
+Update OMS's built-in T3 model profile (`models.t3.json`, `# defaults: 6`, `defaultBudget: "small"`, 9 roles): `codex/gpt-6.3-astra` at `low` for `swarm workers`, `medium` for `feature, refactoring`, and `high` for `bug-fix`/`perf-issue`/`hillclimb`; `antigravity/gemini-4-neon` (`medium`) for `judgment and prose`; three-vendor panels (`gpt-6.3-astra high`, `claude-opus-5-5 high`, `gemini-4-carbon high`); and three-vendor cross-judge pool (`claude-opus-5-5 high`, `gemini-4-neon high`, `gpt-6.3-astra high`). Retire `strongest judgment`, `thermos reviewers`, and `no-comments reviewer` from the T3 sheet; untouched sheets from `# defaults: 4` and `# defaults: 5` migrate automatically on `/setup-pstack`.
+
 ## 3.2.2 - Migrate saved T3 model defaults
 
 `/setup-pstack` in T3 now moves a saved model sheet that kept the built-in defaults of an earlier OMS release to the current defaults. Sheets written by OMS 3.0.4 through 3.2.1 all recorded `# defaults: 4` although 3.1.1, 3.1.2, and 3.2.1 changed those defaults, so a rerun left them on the old models. Roles you chose yourself stay as they are. Sheets now record `# defaults: 5`, and a test fails when `models.t3.json` changes a default without a new sheet version. Rerun `/setup-pstack` in a T3 session to pick up the current defaults.
