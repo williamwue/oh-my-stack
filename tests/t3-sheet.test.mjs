@@ -149,9 +149,10 @@ describe("checkSheet against a catalog", () => {
     noGemini.providers = noGemini.providers.filter((p) => p.providerInstanceId !== "antigravity");
     const agyRoles = roles.filter((r) => [defaults[r.tier]].flat().some((e) => e.startsWith("antigravity/")));
     expect(check("session hook: on", noGemini)).toEqual(
-      agyRoles.map(
-        ({ role }) => `${role} (no line, tier default): antigravity/gemini-4-neon: no provider instance "antigravity" in this T3`,
-      ),
+      agyRoles.map(({ role, tier }) => {
+        const model = [defaults[tier]].flat().find((e) => e.startsWith("antigravity/")).split(" ")[0];
+        return `${role} (no line, tier default): ${model}: no provider instance "antigravity" in this T3`;
+      }),
     );
     const lines = agyRoles
       .map(({ role, tier }) =>
