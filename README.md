@@ -25,7 +25,7 @@ npx -y oh-my-stack@latest install
 
 安装器会找出 T3 管理的每个 Claude Code、Codex 和 Antigravity 实例，把 `pstack@oms` 装进去。它还会把 Codex marketplace 固定到当前发布 tag，信任 Codex 的 session-start hook，并把模型表迁移到 `~/.config/t3-pstack/models.md`。重复运行不会产生额外改动。`update` 与 `install` 相同，`doctor` 只做检查、不写入。用 `--source <目录>` 可以从本地检出安装。
 
-装好后，T3 会在缺少模型表或角色行时使用内置 medium 档。要改用其他档位或设置角色覆盖，在新的 T3 会话中运行 `pstack:setup-pstack`。用 `doctor --catalog <file>` 校验有效角色。默认角色和 panel 席位见 [T3 映射的 Models 段](plugins/pstack/skills/poteto-mode/references/t3-tools.md#models)。
+装好后，T3 会在缺少模型表或角色行时使用内置 small 档。要改用其他档位或设置角色覆盖，在新的 T3 会话中运行 `pstack:setup-pstack`。用 `doctor --catalog <file>` 校验有效角色。默认角色和 panel 席位见 [T3 映射的 Models 段](plugins/pstack/skills/poteto-mode/references/t3-tools.md#models)。
 
 <a id="codex"></a>
 

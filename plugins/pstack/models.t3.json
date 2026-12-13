@@ -1,35 +1,32 @@
 {
-  "defaultBudget": "medium",
+  "defaultBudget": "small",
   "sessionHook": "on",
   "tiers": {
-    "default": "codex/gpt-6.2-sol reasoningEffort=high",
-    "strongest": "codex/gpt-6.2-astra reasoningEffort=high",
-    "review": "claudeAgent/claude-opus-5-5 effort=high",
-    "fast": "codex/gpt-6.2-sol reasoningEffort=medium",
-    "prose": "antigravity/gemini-4-neon thought_level=high",
+    "default": "codex/gpt-6.3-astra reasoningEffort=medium",
+    "deep": "codex/gpt-6.3-astra reasoningEffort=high",
+    "fast": "codex/gpt-6.3-astra reasoningEffort=low",
+    "prose": "antigravity/gemini-4-neon thought_level=medium",
     "panel": [
-      "codex/gpt-6.2-astra reasoningEffort=high",
+      "codex/gpt-6.3-astra reasoningEffort=high",
       "claudeAgent/claude-opus-5-5 effort=high",
-      "antigravity/gemini-4-neon thought_level=xhigh"
+      "antigravity/gemini-4-carbon thought_level=high"
     ],
     "judges": [
       "claudeAgent/claude-opus-5-5 effort=high",
-      "antigravity/gemini-4-neon thought_level=xhigh"
+      "antigravity/gemini-4-neon thought_level=high",
+      "codex/gpt-6.3-astra reasoningEffort=high"
     ]
   },
   "roles": [
     { "role": "feature, refactoring", "tier": "default", "skill": "poteto-mode" },
-    { "role": "bug-fix", "tier": "default", "skill": "poteto-mode" },
-    { "role": "perf-issue", "tier": "default", "skill": "poteto-mode" },
-    { "role": "hillclimb", "tier": "default", "skill": "poteto-mode" },
+    { "role": "bug-fix", "tier": "deep", "skill": "poteto-mode" },
+    { "role": "perf-issue", "tier": "deep", "skill": "poteto-mode" },
+    { "role": "hillclimb", "tier": "deep", "skill": "poteto-mode" },
     { "role": "judgment and prose", "tier": "prose", "skill": "poteto-mode" },
-    { "role": "strongest judgment", "tier": "strongest", "skill": "poteto-mode" },
     { "role": "arena runners", "tier": "panel", "skill": "arena" },
     { "role": "arena cross-judge pool", "tier": "judges", "skill": "arena" },
     { "role": "swarm workers", "tier": "fast", "skill": "swarm" },
-    { "role": "interrogate reviewers", "tier": "panel", "skill": "interrogate" },
-    { "role": "thermos reviewers", "tier": "review", "skill": "thermos" },
-    { "role": "no-comments reviewer", "tier": "fast", "skill": "no-comments" }
+    { "role": "interrogate reviewers", "tier": "panel", "skill": "interrogate" }
   ],
   "retired": [
     "how explorer",
@@ -37,8 +34,11 @@
     "why investigators",
     "why synthesizer",
     "hardest tasks",
+    "strongest judgment",
     "reflect tooling",
     "reflect judgment, divergent, synthesizer",
-    "architect runners"
+    "architect runners",
+    "thermos reviewers",
+    "no-comments reviewer"
   ]
 }

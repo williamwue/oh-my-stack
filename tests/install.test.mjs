@@ -648,7 +648,7 @@ describe("the model sheet", () => {
       {
         name: "model defaults",
         ok: true,
-        detail: "built-in medium profile (pass --catalog to check targets)",
+        detail: "built-in small profile (pass --catalog to check targets)",
       },
     ]);
     mkdirSync(join(sheet, ".."), { recursive: true });
@@ -678,12 +678,12 @@ describe("the model sheet", () => {
     };
 
     writeFileSync(catalog, fixture);
-    expect(run()).toEqual({ status: 0, checks: [{ name: "model defaults", ok: true, detail: "built-in medium profile matches the catalog" }] });
+    expect(run()).toEqual({ status: 0, checks: [{ name: "model defaults", ok: true, detail: "built-in small profile matches the catalog" }] });
     const missingAstra = JSON.parse(fixture);
     const codexModels = missingAstra.providers.find((p) => p.providerInstanceId === "codex").models;
-    missingAstra.providers.find((p) => p.providerInstanceId === "codex").models = codexModels.filter((m) => m.id !== "gpt-6.2-astra");
+    missingAstra.providers.find((p) => p.providerInstanceId === "codex").models = codexModels.filter((m) => m.id !== "gpt-6.3-astra");
     writeFileSync(catalog, JSON.stringify(missingAstra));
-    const unavailable = 'strongest judgment (no line, tier default): codex/gpt-6.2-astra: "codex" does not list model "gpt-6.2-astra"';
+    const unavailable = 'feature, refactoring (no line, tier default): codex/gpt-6.3-astra: "codex" does not list model "gpt-6.3-astra"';
     const rMissing = run();
     expect(rMissing.status).toBe(1);
     expect(rMissing.checks[0].name).toBe("model defaults");
@@ -701,9 +701,14 @@ describe("the model sheet", () => {
     writeFileSync(
       sheet,
       [
+        "feature, refactoring: auto",
         "bug-fix: auto",
-        "strongest judgment: inherit-parent",
+        "perf-issue: auto",
+        "hillclimb: auto",
+        "judgment and prose: auto",
+        "swarm workers: auto",
         "arena runners: claudeAgent/claude-opus-5-5 effort=high, antigravity/gemini-4-neon thought_level=xhigh",
+        "arena cross-judge pool: claudeAgent/claude-opus-5-5 effort=high, antigravity/gemini-4-neon thought_level=xhigh",
         "interrogate reviewers: claudeAgent/claude-opus-5-5 effort=high, antigravity/gemini-4-neon thought_level=xhigh",
       ].join("\n") + "\n",
     );

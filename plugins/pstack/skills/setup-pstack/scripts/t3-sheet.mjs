@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const INHERIT = ["inherit-parent", "auto"];
 const HOOK_VALUES = ["on", "off"];
-export const SHEET_DEFAULTS = 5;
+export const SHEET_DEFAULTS = 6;
 const LEVELS = ["low", "medium", "high", "xhigh"];
 const BUDGETS = { large: { offset: 1, label: "xhigh" }, medium: { offset: 0, label: "high" }, small: { offset: -1, label: "medium" } };
 
@@ -279,6 +279,34 @@ export const RELEASED_DEFAULTS = {
         "interrogate reviewers": ["codex/gpt-6.2-astra reasoningEffort=high", "claudeAgent/claude-opus-5-5 effort=high", "antigravity/gemini-4-neon thought_level=xhigh"],
         "thermos reviewers": "claudeAgent/claude-opus-5-5 effort=high",
         "no-comments reviewer": "codex/gpt-6.2-sol reasoningEffort=medium",
+      },
+    },
+  ],
+  6: [
+    {
+      defaultBudget: "small",
+      roles: {
+        "feature, refactoring": "codex/gpt-6.3-astra reasoningEffort=medium",
+        "bug-fix": "codex/gpt-6.3-astra reasoningEffort=high",
+        "perf-issue": "codex/gpt-6.3-astra reasoningEffort=high",
+        "hillclimb": "codex/gpt-6.3-astra reasoningEffort=high",
+        "judgment and prose": "antigravity/gemini-4-neon thought_level=medium",
+        "arena runners": [
+          "codex/gpt-6.3-astra reasoningEffort=high",
+          "claudeAgent/claude-opus-5-5 effort=high",
+          "antigravity/gemini-4-carbon thought_level=high",
+        ],
+        "arena cross-judge pool": [
+          "claudeAgent/claude-opus-5-5 effort=high",
+          "antigravity/gemini-4-neon thought_level=high",
+          "codex/gpt-6.3-astra reasoningEffort=high",
+        ],
+        "swarm workers": "codex/gpt-6.3-astra reasoningEffort=low",
+        "interrogate reviewers": [
+          "codex/gpt-6.3-astra reasoningEffort=high",
+          "claudeAgent/claude-opus-5-5 effort=high",
+          "antigravity/gemini-4-carbon thought_level=high",
+        ],
       },
     },
   ],

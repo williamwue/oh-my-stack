@@ -48,7 +48,7 @@ test("an explicit choice that equals an earlier default survives the move", () =
   const next = lines(candidateSheet(models, { budget: "medium", current: saved, catalog }));
   expect(next["swarm workers"]).toBe(released.roles["swarm workers"]);
   expect(next["swarm workers"]).not.toBe(current.roles["swarm workers"]);
-  expect(next["judgment and prose"]).toBe(current.roles["judgment and prose"]);
+  expect(next["judgment and prose"]).toBe(lines(candidateSheet(models, { budget: "medium", catalog }))["judgment and prose"]);
 });
 
 test("a handwritten value that no release shipped stays", () => {
