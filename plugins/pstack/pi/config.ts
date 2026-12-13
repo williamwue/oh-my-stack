@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 
+import { isSessionHookOff, readSheetText, splitSheetLines } from "../lib/model-sheet.mjs";
+
 const PARENT_MODEL_ALIASES = ["inherit-parent", "auto"];
 
 // A parent passes it to each agent it starts, so the agent knows its depth.
@@ -83,11 +85,12 @@ interface Sheet {
   hcHost: boolean;
   t3Host: boolean;
   orcaHost: boolean;
+  rexHost: boolean;
   piModels: Map<string, string>;
 }
 
 export function parseSheet(text: string): Sheet {
-  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const lines = splitSheetLines(text);
   const piModels = new Map<string, string>();
   for (const line of lines) {
     const m = /^pi models:\s*(.*)$/.exec(line.trim());
@@ -99,12 +102,13 @@ export function parseSheet(text: string): Sheet {
   }
   return {
     text,
-    hookOff: lines.some((l) => l === "session hook: off"),
+    hookOff: isSessionHookOff(lines),
     askToolOff: lines.some((l) => l === "pi ask tool: off"),
     agentToolsOff: lines.some((l) => l === "pi agent tools: off"),
     hcHost: lines.some((l) => l === "pi agent host: hc"),
     t3Host: lines.some((l) => l === "pi agent host: t3"),
     orcaHost: lines.some((l) => l === "pi agent host: orca"),
+    rexHost: lines.some((l) => l === "pi agent host: rex"),
     piModels,
   };
 }
@@ -134,23 +138,10 @@ function projectSheetFile(cwd: string): string | undefined {
 
 export function readSheet(agentDir: string, cwd?: string): Sheet | undefined {
   const file = (cwd ? projectSheetFile(cwd) : undefined) ?? join(agentDir, "pstack-models.md");
-  let bytes: Buffer;
-  try {
-    bytes = readFileSync(file);
-  } catch {
-    // An absent or unreadable sheet leaves the defaults in place, as the session hooks do.
-    return undefined;
-  }
-  // Windows PowerShell 5.1's `>` writes UTF-16 LE with a byte-order mark. A
-  // sheet that is not valid UTF-16 LE counts as absent, as in the session hooks.
-  if (bytes[0] !== 0xff || bytes[1] !== 0xfe) return parseSheet(bytes.toString("utf8"));
-  try {
-    // ignoreBOM keeps the byte-order mark, so parseSheet drops exactly one, as for
-    // UTF-8. A Node built without ICU throws here, and the sheet counts as absent.
-    return parseSheet(new TextDecoder("utf-16le", { fatal: true, ignoreBOM: true }).decode(bytes));
-  } catch {
-    return undefined;
-  }
+  // An absent, unreadable, or invalid UTF-16 LE sheet leaves defaults in place,
+  // as in the session hooks.
+  const text = readSheetText(file);
+  return text === undefined ? undefined : parseSheet(text);
 }
 
 // The parts of models.json the extension reads; the generator checks the rest.
@@ -160,7 +151,7 @@ const modelsConfig = Type.Object({
   codex: Type.Optional(singleModelTiers),
   available: Type.Array(Type.String()),
   efforts: Type.Array(Type.String()),
-  pi: Type.Object({ fallback: Type.String(), models: Type.Record(Type.String(), Type.Record(Type.String(), Type.String())) }),
+  pi: Type.Object({ fallback: Type.String(), minimaxFlagship: Type.Optional(Type.String()), models: Type.Record(Type.String(), Type.Record(Type.String(), Type.String())) }),
 });
 
 function readModels(modelsFile: string): Static<typeof modelsConfig> {
@@ -203,6 +194,10 @@ export function resolveModel(
     const tier = (["default", "strongest", "worker"] as const).find((name) => models.tiers?.[name] === requested);
     const preferred = tier && models.codex?.[tier];
     if (preferred && registry.find(provider, preferred)) return `${provider}/${preferred}`;
+  }
+  if ((provider === "minimax" || provider === "minimax-cn") && requested === models.tiers?.strongest) {
+    const flagship = models.pi.minimaxFlagship;
+    if (flagship && registry.find(provider, flagship)) return `${provider}/${flagship}`;
   }
   const table = models.pi.models[Object.hasOwn(models.pi.models, provider) ? provider : models.pi.fallback];
   const id = table[requested];

@@ -28,6 +28,7 @@ This plugin is a port of upstream MIT-licensed work. The port's modifications an
 | `plugins/pstack/skills/statechart/`, `plugins/pstack/skills/ketchup-video/` (v0.15.31 and v0.15.32 additions) | [cursor/plugins/pstack @ e73df47](https://github.com/cursor/plugins/tree/e73df47/pstack) | (c) 2026 Lauren Tan | MIT | [LICENSE](LICENSE) |
 | `plugins/pstack/skills/poteto-mode/references/t3-tools.md` (quoted passages), `plugins/pstack/skills/setup-pstack/references/t3.md`, `plugins/pstack/skills/setup-pstack/scripts/t3-sheet.mjs`, `plugins/pstack/skills/poteto-mode/scripts/watch-pr/settle.ts`, `plugins/pstack/models.t3.json`, `tools/install.mjs`, `tools/install/`, `tools/frozen-hooks.json`, and their tests (OMS 3.0.0 additions) | [chhoumann/t3-pstack @ 11a71d2 (v2.7.1)](https://github.com/chhoumann/t3-pstack/tree/11a71d2932c09b6192b598ce52517b7a826fc9f0) | (c) 2026 Christian Bager Bach Houmann | MIT | [LICENSE-t3-pstack](LICENSE-t3-pstack) |
 | `plugins/pstack/skills/reframe/` (v0.15.48 addition) | [cursor/plugins/pstack @ ca782ed](https://github.com/cursor/plugins/tree/ca782ed/pstack) | (c) 2026 Lauren Tan | MIT | [LICENSE](LICENSE) |
+| `plugins/pstack/skills/no-prose/` (v0.15.51 addition) | [cursor/plugins/pstack @ b87eb86](https://github.com/cursor/plugins/tree/b87eb86/pstack) | (c) 2026 Lauren Tan | MIT | [LICENSE](LICENSE) |
 
 ## What changed in the port
 

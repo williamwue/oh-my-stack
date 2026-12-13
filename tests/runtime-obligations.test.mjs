@@ -1,15 +1,17 @@
 // Each row of tools/runtimes.mjs, and Claude Code beside them, declares how
 // its session hook runs on Windows, which shipped files read the model sheet,
-// and where reflect copies a skill. `bun tools/generate.mjs --check` runs
-// obligationFaults over every row. These tests show the tree passes it, that
-// it fails each way a row can leave a field out or declare what the tree does
-// not carry, and that every file reading the sheet is a declared reader whose
-// test file runs the shared sheet cases.
+// where reflect copies a skill, what `session hook: off` does, and whether a
+// session can wake itself after the turn ends.
+// `bun tools/generate.mjs --check` runs obligationFaults over every row. These tests
+// show the tree passes it, that it fails each way a row can leave a field out
+// or declare what the tree does not carry, that every file reading the sheet
+// is a declared reader whose test file runs the shared sheet cases, and that
+// every file a row names for its session hook off cases runs them.
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CLAUDE_CODE, declaredUnknowns, OBLIGED, obligationFaults, RUNTIMES, WINDOWS_HOOK_FORMS } from "../tools/runtimes.mjs";
+import { CLAUDE_CODE, declaredUnknowns, OBLIGED, obligationFaults, registryFaults, RUNTIMES, runtimeById, SESSION_HOOK_OFF_FORMS, WAKE_UP_ANSWERS, WINDOWS_HOOK_FORMS } from "../tools/runtimes.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const PLUGIN = "plugins/pstack";
@@ -32,11 +34,11 @@ describe("declared obligations", () => {
     expect(RUNTIMES.map((runtime) => runtime.name)).not.toContain("Claude Code");
   });
 
-  test.each(OBLIGED.map((subject) => [subject.name]))("%s declares all three, and the tree carries what it declares", (name) => {
+  test.each(OBLIGED.map((subject) => [subject.name]))("%s declares all five, and the tree carries what it declares", (name) => {
     expect(faultsOf(name)).toEqual([]);
   });
 
-  test.each(OBLIGED.flatMap((subject) => ["windowsHook", "sheetReaders", "reflect"].map((field) => [subject.name, field])))(
+  test.each(OBLIGED.flatMap((subject) => ["id", "install", "windowsHook", "sheetReaders", "reflect", "sessionHookOff", "wakeUp"].map((field) => [subject.name, field])))(
     "%s fails the check without %s",
     (name, field) => {
       const faults = faultsOf(name, { [field]: undefined });
@@ -45,19 +47,53 @@ describe("declared obligations", () => {
     },
   );
 
+  test("registry links every runtime id uniquely and covers every installer profile", () => {
+    expect(registryFaults()).toEqual([]);
+    for (const subject of OBLIGED) expect(runtimeById(subject.id)).toBe(subject);
+    expect(registryFaults([OBLIGED[0], { ...OBLIGED[1], id: OBLIGED[0].id }], [])).toEqual([
+      `duplicate runtime id "${OBLIGED[0].id}"`,
+    ]);
+    expect(registryFaults(OBLIGED, [{ id: "orphan" }])).toEqual([
+      'installer profile "orphan" is not linked by any runtime row in tools/runtimes.mjs',
+    ]);
+    expect(faultsOf("Codex", { install: "missing-profile" })).toEqual([
+      'Codex: install must name a profile id in installer/lib/harnesses.mjs (got "missing-profile")',
+    ]);
+  });
+
   // A fact nothing in this repository establishes is declared unknown, and
   // generate.mjs --check prints each one. Adding one is a decision: it lands
   // here by name.
+  test("fails when a wakeUp entry is missing condition or evidence on a stampWakeUp runtime", () => {
+    const codex = row("Codex");
+    const stripped = codex.wakeUp.map((entry, i) => (i === 0 ? { when: entry.when, answer: entry.answer } : entry));
+    expect(faultsOf("Codex", { wakeUp: stripped })).toEqual([
+      `Codex: wakeUp (${codex.wakeUp[0].when}) must declare condition and evidence when stampWakeUp is enabled`,
+    ]);
+  });
+
+  test("stamped wake-up verdicts must match the declared conditions", () => {
+    const codex = row("Codex");
+    const wakeUp = codex.wakeUp.map((entry, i) => i === 0 ? { ...entry, condition: "a changed condition" } : entry);
+    expect(faultsOf("Codex", { wakeUp })).toEqual([
+      expect.stringContaining("Wake-up verdicts are stale"),
+    ]);
+  });
+
   test("the unknowns are the ones listed here", () => {
     expect(declaredUnknowns().map((line) => line.split(": ").slice(0, 2).join(": "))).toEqual([
       "Claude Code: windowsHook",
       "Muse: reflect",
+      "Muse: wakeUp",
       "MiniMax Code: windowsHook",
       "Antigravity: reflect",
+      "Antigravity: wakeUp",
       "Kimi Code CLI: reflect",
+      "Kimi Code CLI: wakeUp",
       "Grok Build: reflect",
       "DeepSeek Harness: reflect",
-      "OpenCode 2: reflect",
+      "DeepSeek Harness: wakeUp",
+      "OpenCode 2: wakeUp",
       "Vibe: reflect",
     ]);
     expect(declaredUnknowns().filter((line) => line.split(": ").slice(2).join(": ").trim() === "")).toEqual([]);
@@ -96,7 +132,7 @@ describe("a declared Windows hook form the hook source lacks", () => {
       "Vibe",
       "powershell-polyglot",
       edited(vibeHooks, (text) => text.replace(/^command = .*$/m, () => `command = 'sh "$PLUGIN_ROOT/hooks/session-start.sh" vibe'`)),
-      /^Vibe: windowsHook declares "powershell-polyglot", but .*hooks\.toml has no PowerShell half free of sh expansions that exits before the sh half in: sh /,
+      /^Vibe: windowsHook declares "powershell-polyglot", but .*hooks\.toml has no PowerShell half free of sh expansions and cmd\.exe operators that exits before the sh half, then a cmd\.exe half after "# >NUL 2>NUL &", in: sh /,
     ],
   ])("%s declares %s and fails when its hooks file drops it", (name, form, over, fault) => {
     expect(row(name).windowsHook.form).toBe(form);
@@ -109,7 +145,25 @@ describe("a declared Windows hook form the hook source lacks", () => {
   // expands `$(`, backticks, and `${`.
   test.each(["$(whoami)", "`whoami`", "${HOME}"])("Vibe fails a PowerShell half holding %s", (text) => {
     const over = edited(vibeHooks, (source) => source.replace("session-start.ps1 vibe", () => `session-start.ps1 vibe ${text}`));
-    expect(faultsOf("Vibe", {}, over)).toEqual([expect.stringMatching(/hooks\.toml has no PowerShell half .*that exits before the sh half in: set pstack /)]);
+    expect(faultsOf("Vibe", {}, over)).toEqual([expect.stringMatching(/hooks\.toml has no PowerShell half .*that exits before the sh half, .* in: set pstack /)]);
+  });
+
+  // cmd.exe reads Vibe's PowerShell half outside any quote, where it acts on
+  // these characters before its own half runs.
+  test.each(["&", "|", "<", ">", "^", "%"])("Vibe fails a PowerShell half holding %s", (text) => {
+    const over = edited(vibeHooks, (source) => source.replace("session-start.ps1 vibe ;", () => `session-start.ps1 vibe ${text} ;`));
+    expect(faultsOf("Vibe", {}, over)).toEqual([expect.stringMatching(/hooks\.toml has no PowerShell half .* in: set pstack /)]);
+  });
+
+  // The command before #648 had no cmd.exe half, and an unpaired quote in the
+  // sh half would leave cmd.exe inside a string at the `&`.
+  test.each([
+    ["no cmd.exe half", (source) => source.replace(/ # >NUL 2>NUL & [^']*/, "")],
+    ["an sh half with an unpaired quote", (source) => source.replace("vibe # >NUL", () => 'vibe" # >NUL')],
+  ])("Vibe fails a command with %s", (_, edit) => {
+    const over = edited(vibeHooks, edit);
+    expect(over[vibeHooks]).not.toBe(readFileSync(join(root, vibeHooks), "utf8"));
+    expect(faultsOf("Vibe", {}, over)).toEqual([expect.stringMatching(/hooks\.toml has no PowerShell half .* in: set pstack /)]);
   });
 
   // The form check passes an argv that starts powershell.exe; the command
@@ -229,6 +283,110 @@ describe("a declared sheet reader or reflect folder the tree does not carry", ()
   });
 });
 
+describe("a declared session hook off form the tree does not carry", () => {
+  const cases = "tests/session-hook-off.test.mjs";
+  const windowsCases = "tests/session-hook-windows.test.mjs";
+
+  test("the forms are the ones listed here", () => {
+    expect(Object.keys(SESSION_HOOK_OFF_FORMS)).toEqual(["keeps-roles", "silent", "drops-mandate", "none"]);
+  });
+
+  test.each([
+    ["a form that is not one of the known forms", "OMP", { form: "quiet", cases }, /^OMP: sessionHookOff must declare a form, one of keeps-roles, silent, drops-mandate, none$/],
+    ["no hook, without the reason", "Kimi Code CLI", { form: "none" }, /^Kimi Code CLI: sessionHookOff form "none" needs a why$/],
+    ["no hook, yet cases", "Kimi Code CLI", { form: "none", why: "x", cases }, /^Kimi Code CLI: sessionHookOff form "none" names no cases, since there is no hook to run$/],
+    ["no hook, where the runtime has one", "Codex", { form: "none", why: "x" }, /^Codex: sessionHookOff declares "none", but windowsHook declares a "commandWindows" hook$/],
+    ["a hook, where the runtime has none", "Grok Build", { form: "silent", cases }, /^Grok Build: sessionHookOff declares "silent", but windowsHook declares no hook$/],
+    ["a form without cases", "OMP", { form: "drops-mandate" }, /^OMP: sessionHookOff form "drops-mandate" needs cases, the test file whose sessionHookOffCases call proves it$/],
+    ["a Windows command without Windows cases", "Vibe", { form: "silent", cases }, /^Vibe: sessionHookOff needs windowsCases, since Windows runs its "powershell-polyglot" hook another way$/],
+    ["Windows cases where Windows runs no command of its own", "MiniMax Code", { form: "silent", cases, windowsCases }, /^MiniMax Code: sessionHookOff names windowsCases, but windowsHook "unknown" gives Windows no command of its own$/],
+    ["a cases file that does not exist", "Pi", { form: "keeps-roles", cases: "tests/gone.test.mjs" }, /^Pi: sessionHookOff names tests\/gone\.test\.mjs, which does not exist$/],
+    ["an empty cases path", "OMP", { form: "drops-mandate", cases: "" }, /^OMP: sessionHookOff form "drops-mandate" needs cases, the test file whose sessionHookOffCases call proves it$/],
+    ["Windows cases set to null", "Vibe", { form: "silent", cases, windowsCases: null }, /^Vibe: sessionHookOff needs windowsCases, since Windows runs its "powershell-polyglot" hook another way$/],
+    ["one file as both cases and Windows cases", "Codex", { form: "silent", cases, windowsCases: cases }, /^Codex: sessionHookOff names one file as both cases and windowsCases, so one set of cases stands for two commands$/],
+  ])("fails %s", (_, name, sessionHookOff, fault) => {
+    expect(faultsOf(name, { sessionHookOff })).toEqual([expect.stringMatching(fault)]);
+  });
+
+  test("no hook is declared where windowsHook declares none, and only there", () => {
+    const none = (field) => OBLIGED.filter((subject) => subject[field].form === "none").map((subject) => subject.name);
+    expect(none("sessionHookOff")).toEqual(["Kimi Code CLI", "Grok Build", "DeepSeek Harness", "Freehand"]);
+    expect(none("sessionHookOff")).toEqual(none("windowsHook"));
+  });
+
+  // sessionHookOffCases throws for a runtime that does not name the file. This
+  // is the other direction: each file a row names runs the cases for every row
+  // that names it, which the file checks against sessionHookOffIn.
+  const named = [...new Set(OBLIGED.flatMap(({ sessionHookOff: off }) => [off.cases, off.windowsCases].filter(Boolean)))];
+  test.each(named)("%s runs the session hook off cases", (tests) => {
+    const text = readFileSync(join(root, tests), "utf8");
+    expect(text).toContain(`const TESTS = "${tests}";`);
+    expect(text).toContain("sessionHookOffCases(runtime, TESTS, config)");
+    expect(text).toContain("toEqual(sessionHookOffIn(TESTS).sort())");
+  });
+});
+
+describe("a declared wake-up answer the mapping does not state", () => {
+  const vibe = row("Vibe").tools;
+  const said = "Count the session as unable to wake itself";
+
+  test("the answers are the ones listed here", () => {
+    expect(Object.keys(WAKE_UP_ANSWERS)).toEqual(["able", "unable", "unknown"]);
+  });
+
+  test.each([
+    ["no entries", [], /^Vibe: wakeUp must list \{ when, answer, stated \} for each kind of session, with answer one of able, unable, unknown$/],
+    ["an answer that is not one of the known answers", [{ when: "any session", answer: "maybe", stated: said }], /^Vibe: wakeUp \(any session\) answer must be one of able, unable, unknown$/],
+    ["an entry with no when", [{ answer: "unable", stated: said }], /^Vibe: wakeUp has an entry with no when$/],
+    ["unknown, without the reason", [{ when: "any session", answer: "unknown", stated: said }], /^Vibe: wakeUp \(any session\) needs a why when, and only when, its answer is unknown$/],
+    ["a reason on a known answer", [{ when: "any session", answer: "unable", why: "x", stated: said }], /^Vibe: wakeUp \(any session\) needs a why when, and only when, its answer is unknown$/],
+    ["able, quoting words that count the session as unable", [{ when: "any session", answer: "able", stated: said }], /^Vibe: wakeUp \(any session\) stated must quote the words of .*vibe-tools\.md that count the session as able$/],
+    ["unknown, quoting words that count the session as able", [{ when: "a local session", answer: "unknown", why: "x", stated: "count the session as able to wake itself" }], /^Vibe: wakeUp \(a local session\) stated must quote the words of .*vibe-tools\.md that count the session as unable$/],
+    ["words the mapping does not say", [{ when: "any session", answer: "unable", stated: "count the session as unable to try" }], /^Vibe: wakeUp \(any session\) .*vibe-tools\.md does not say "count the session as unable to try"$/],
+    ["an entry that is not an object", [null], /^Vibe: wakeUp has an entry that is not \{ when, answer, stated \}$/],
+    [
+      "a doc other than the row's own mapping",
+      [{ when: "any session", answer: "unable", stated: said, doc: "plugins/pstack/skills/poteto-mode/references/codex-tools.md" }],
+      /^Vibe: wakeUp \(any session\) names doc .*codex-tools\.md, but its answer belongs in .*vibe-tools\.md$/,
+    ],
+  ])("fails %s", (_, wakeUp, fault) => {
+    expect(faultsOf("Vibe", { wakeUp })).toEqual([expect.stringMatching(fault)]);
+  });
+
+  test("fails words the mapping says outside its wake-up or loop row", () => {
+    const stated = "count the session as unable to wake itself, said in passing";
+    const over = edited(vibe, (text) => `${text}\nAgents ${stated}.\n`);
+    expect(faultsOf("Vibe", { wakeUp: [{ when: "any session", answer: "unable", stated }] }, over)).toEqual([
+      `Vibe: wakeUp (any session) ${vibe} says "${stated}" outside a row that names \`loop\` or ScheduleWakeup`,
+    ]);
+  });
+
+  test("passes words the mapping also says before its loop row", () => {
+    const over = edited(vibe, (text) => `Agents ${said}.\n${text}`);
+    expect(faultsOf("Vibe", {}, over)).toEqual([]);
+  });
+
+  test("fails an answer its mapping stops stating", () => {
+    const over = edited(vibe, (text) => text.replace(` ${said}.`, ""));
+    expect(over[vibe]).not.toContain(said);
+    expect(faultsOf("Vibe", {}, over)).toEqual([`Vibe: wakeUp (any session) ${vibe} does not say "${said}"`]);
+  });
+
+  // #667 gave DeepSeek Harness's row its answer. Before it, the row's words
+  // counted the session neither way, so no declaration could pass.
+  test("fails DeepSeek Harness's wake-up row as it stood before #667", () => {
+    const { tools } = row("DeepSeek Harness");
+    const before =
+      "| `ScheduleWakeup` / recurring `loop` | No one-to-one equivalent. Use `schedule_create` only for an explicit scheduling request, with its time-zone and recurrence fields. |";
+    const over = edited(tools, (text) => text.replace(/^\| `ScheduleWakeup` \/ recurring `loop` \|.*$/m, () => before));
+    expect(over[tools]).toContain(before);
+    expect(faultsOf("DeepSeek Harness", {}, over)).toEqual([
+      `DeepSeek Harness: wakeUp (any session) ${tools} does not say "so count the session as unable to wake itself"`,
+    ]);
+    expect(Object.values(WAKE_UP_ANSWERS).some((words) => words.test(before))).toBe(false);
+  });
+});
+
 // Every shipped file that names the model sheet is a reader some row declares.
 // Markdown is prose an agent reads, and a test file ships no behaviour. A
 // reader that never spells the sheet's name (it takes the path from a declared
@@ -253,7 +411,7 @@ describe("sheet reader enrolment", () => {
 
   test("a row with no reader says why, and names none", () => {
     const none = OBLIGED.filter((subject) => !Array.isArray(subject.sheetReaders));
-    expect(none.map((subject) => subject.name)).toEqual(["Kimi Code CLI", "Grok Build", "DeepSeek Harness"]);
+    expect(none.map((subject) => subject.name)).toEqual(["Kimi Code CLI", "Grok Build", "DeepSeek Harness", "Freehand"]);
     expect(none.filter((subject) => !subject.sheetReaders.none.trim())).toEqual([]);
   });
 
