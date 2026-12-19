@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isSessionHookOff, readSheetText } from "../lib/model-sheet.mjs";
+import { isSessionHookOff, readSheetText, splitSheetLines } from "../lib/model-sheet.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const skillsDir = join(root, "skills");
@@ -52,16 +52,18 @@ function hookEnabled() {
   return !isSessionHookOff(readSheetText(join(configRoot(), "opencode", "pstack-models.md")));
 }
 
-function t3ModelContext() {
+function routingContext(mandate, systemText) {
+  if (!systemText.includes(T3_HEADING)) return mandate;
   const sheetPath = join(configRoot(), "t3-pstack", "models.md");
   const text = readSheetText(sheetPath);
-  if (!text || isSessionHookOff(text)) return "";
-  const lines = text.split("\n");
+  if (!text) return mandate;
+  const lines = splitSheetLines(text);
+  if (isSessionHookOff(lines)) return "";
   const roles = lines.filter((line) => /^[a-z][a-z ,-]*: /.test(line) && !line.startsWith("session hook: "));
-  if (!roles.length) return "";
+  if (!roles.length) return mandate;
   const meta = lines.filter((line) => /^# (defaults|budget):/.test(line));
   const intro = readFileSync(join(root, "hooks", "session-start-t3-models.md"), "utf8").trimEnd();
-  return `\n<T3_PSTACK_MODELS path="${sheetPath}">\n${intro}\n${[...meta, ...roles].join("\n")}\n</T3_PSTACK_MODELS>\n`;
+  return `${mandate}\n<T3_PSTACK_MODELS path="${sheetPath}">\n${intro}\n${[...meta, ...roles].join("\n")}\n</T3_PSTACK_MODELS>\n`;
 }
 
 export default {
@@ -77,14 +79,15 @@ export default {
       "experimental.chat.system.transform": async (_input, output) => {
         if (!hookEnabled()) return;
         const systemText = (output.system ?? []).join("\n");
-        const t3 = systemText.includes(T3_HEADING) ? t3ModelContext() : "";
-        output.system.push(mandate + t3);
+        const context = routingContext(mandate, systemText);
+        if (context) output.system.push(context);
       },
     };
   },
   async setup(ctx) {
     if (!ctx.session || inOrca(process.env)) return;
     const skills = readSkills();
+    const routerPath = join(skillsDir, "poteto-mode", "SKILL.md");
     const mandate = readFileSync(join(root, "hooks", "session-start-opencode.md"), "utf8");
     await ctx.skill.transform((editor) => {
       for (const skill of skills) {
@@ -95,11 +98,11 @@ export default {
     await ctx.session.hook("context", async (event) => {
       const session = await ctx.session.get({ sessionID: event.sessionID });
       if (session.parentID || !hookEnabled()) return;
-      const installed = new Map((await ctx.skill.list()).data.map((skill) => [skill.id, skill.path]));
-      if (skills.some((skill) => installed.get(skill.id) !== skill.path)) return;
+      const installedRouter = (await ctx.skill.list()).data.find((skill) => skill.id === "pstack-poteto-mode");
+      if (installedRouter?.path !== routerPath) return;
       const systemText = (event.system ?? []).map((part) => part.text ?? "").join("\n");
-      const t3 = systemText.includes(T3_HEADING) ? t3ModelContext() : "";
-      event.system.push({ type: "text", text: mandate + t3 });
+      const context = routingContext(mandate, systemText);
+      if (context) event.system.push({ type: "text", text: context });
     });
     // Last, so a failure here cannot cost the routing hook. The agent editor has
     // no add: update creates an agent it does not have yet, as a primary agent

@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 
-import { check, readJson, sameNameSkill, tempBeside } from "./common.mjs";
+import { check, readJson, replaceTree, sameNameSkill, tempBeside } from "./common.mjs";
 import { INSTALL_RECORD } from "../plugin.mjs";
 
 const SESSION_START_FILES = ["hooks/session-start.sh", "hooks/session-start-context.md", "hooks/session-start-t3-models.md", "skills/setup-pstack/scripts/read-sheet.sh"];
@@ -155,17 +155,13 @@ function replaceCopy(path, state, hooks, context) {
   // cpSync copies a linked root as the link, so the record would land in the source.
   cpSync(realpathSync(context.pluginRoot), fresh, { recursive: true });
   writeRecord(fresh, context.version, hooks, state.record);
-  const old = lstatSync(path, { throwIfNoEntry: false }) ? tempBeside(path) : undefined;
-  if (old) renameSync(path, old);
-  // Checked again once moved aside, so nothing that landed at the path after
-  // copyState read it gets deleted.
-  if (old && theirs(copyState(old, context))) {
-    renameSync(old, path);
+  try {
+    replaceTree(fresh, path, (old) => {
+      if (theirs(copyState(old, context))) throw new Error(`${path} changed while the installer ran, so the installer left it as it was`);
+    });
+  } finally {
     rmSync(fresh, { recursive: true, force: true });
-    throw new Error(`${path} changed while the installer ran, so the installer left it as it was`);
   }
-  renameSync(fresh, path);
-  if (old) rmSync(old, { recursive: true, force: true });
   return [copyStep(state, context.version)];
 }
 

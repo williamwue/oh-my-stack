@@ -1,4 +1,48 @@
 {
+  "pstack-claude": {
+    "plugins/pstack/hooks/session-start.ps1": {
+      "kind": "port-feature",
+      "why": "Checks the T3 session switch before adding the Codex or Antigravity routing instructions and role table in PowerShell.",
+      "since": "3.4.0",
+      "upstream": "not-proposed"
+    },
+    "plugins/pstack/hooks/session-start.sh": {
+      "kind": "port-feature",
+      "why": "Uses one T3 sheet read for the session switch and role table in Codex, Claude Code, Antigravity and Kiro.",
+      "since": "3.4.0",
+      "upstream": "not-proposed"
+    },
+    "plugins/pstack/opencode/index.js": {
+      "kind": "port-feature",
+      "why": "Applies the machine sheet switch and role table only to OpenCode contexts carrying T3 orchestration instructions.",
+      "since": "3.4.0",
+      "upstream": "not-proposed"
+    },
+    "tests/opencode.test.mjs": {
+      "kind": "port-feature",
+      "why": "Checks that the T3 switch controls both OpenCode adapters without disabling standalone routing.",
+      "since": "3.4.0",
+      "upstream": "not-proposed"
+    },
+    "tests/sync.test.mjs": {
+      "kind": "port-feature",
+      "why": "Checks that the pstack-claude registry validates repository paths and stays separate from Cursor component forks.",
+      "since": "3.4.0",
+      "upstream": "not-proposed"
+    },
+    "tools/forks.json": {
+      "kind": "port-feature",
+      "why": "Tracks OMS changes to the pstack-claude port separately from its Cursor component forks.",
+      "since": "3.4.0",
+      "upstream": "not-proposed"
+    },
+    "tools/sync.mjs": {
+      "kind": "port-feature",
+      "why": "Validates the pstack-claude registry without treating the port as a Cursor component.",
+      "since": "3.4.0",
+      "upstream": "not-proposed"
+    }
+  },
   "pstack": {
     "plugins/pstack/agents/comment-sicko.md": {
       "kind": "policy",
@@ -56,7 +100,7 @@
     },
     "plugins/pstack/skills/poteto-mode/SKILL.md": {
       "kind": "policy",
-      "why": "Adds the Platform Adaptation section, whose runtime sentence the generator stamps from RUNTIMES, with its task-tool and todo.md fallback (per task slug when sessions share a checkout, and beside the desktop app's short update_plan list), keeps a skipped playbook step in the todolist as a skip line, the deploy-platform and defect-severity triggers, the focused-fix exception to the architect trigger, the port's principle summaries, the project playbooks paragraph, and the closed-review-gate rule that the Codex and Pi mappings point to, and it uses the namespaced pstack:poteto-agent name, requires stopping an abandoned agent before replacing it, renders every reply item as prose, layers technical-writing on top of unslop, points the bot-review trigger at the triage rubric, and lets a level above xhigh that the sheet sets for a role stand, since the port's setup offers max where upstream's budget step capped at xhigh.",
+      "why": "Adds the Platform Adaptation section, whose runtime sentence the generator stamps from RUNTIMES, with its task-tool and todo.md fallback (per task slug when sessions share a checkout, and beside the desktop app's short update_plan list), keeps a skipped playbook step in the todolist as a skip line, the deploy-platform and defect-severity triggers, the focused-fix exception to the architect trigger, the port's principle summaries, the project playbooks paragraph, and the closed-review-gate rule that the Codex and Pi mappings point to, and it uses the namespaced pstack:poteto-agent name, requires stopping an abandoned agent before replacing it, renders every reply item as prose, layers technical-writing on top of unslop, links the UI driver policy to the OMS web and Electron verification guide, points the bot-review trigger at the triage rubric, and lets a level above xhigh that the sheet sets for a role stand, since the port's setup offers max where upstream's budget step capped at xhigh.",
       "since": "0.9.2",
       "upstream": "not-proposed"
     },
@@ -308,8 +352,20 @@
     },
     "plugins/pstack/skills/statechart/scripts/lean/run.ts": {
       "kind": "policy",
-      "why": "Checks Lake's bundled Lean version, limits toolchain children to the named environment used by the port, and matches qualified replay targets by their full suffix.",
+      "why": "Checks Lake's bundled Lean version, limits toolchain children to the named environment used by the port, matches qualified replay targets by their full suffix, and spawns abortable children in their own process group on POSIX so AbortSignal kills descendants that inherit stdio pipes via killGroup.",
       "since": "0.9.179",
+      "upstream": "not-proposed"
+    },
+    "plugins/pstack/skills/statechart/scripts/lean/ir.ts": {
+      "kind": "policy",
+      "why": "Looks up standard case tags with Object.hasOwn, so a case tag named after an Object.prototype member such as `toString` passes through instead of printing the inherited function.",
+      "since": "0.9.186",
+      "upstream": "not-proposed"
+    },
+    "plugins/pstack/skills/statechart/scripts/lean/toolchain.ts": {
+      "kind": "policy",
+      "why": "Looks up supported Lean releases with Object.hasOwn, so a lean-toolchain pinned to `valueOf`, the one Object.prototype member that keeps its name through parseLeanToolchain, is refused as unsupported instead of crashing on the inherited function.",
+      "since": "0.9.186",
       "upstream": "not-proposed"
     },
     "plugins/pstack/skills/statechart/scripts/run.ts": {
@@ -350,7 +406,7 @@
     },
     "plugins/pstack/skills/statechart/scripts/test/lean-cli.test.ts": {
       "kind": "policy",
-      "why": "Writes fake extractor PID markers atomically, awaits child close instead of exit so stderr drains before matching, polls process.kill(pid, 0) until ESRCH like cli.test.ts so the signal-cleanup and abort tests do not flake while the kernel tears down and reaps the killed extractor, and bounds test waits and fallback extractor cleanup on failure.",
+      "why": "Writes fake extractor PID markers atomically, awaits child close instead of exit so stderr drains before matching, polls process.kill(pid, 0) until ESRCH like cli.test.ts so the signal-cleanup and abort tests do not flake while the kernel tears down and reaps the killed extractor, verifies AbortSignal kills pipe-inheriting grandchildren, and bounds test waits and fallback extractor cleanup on failure.",
       "since": "0.9.185",
       "upstream": "not-proposed"
     },

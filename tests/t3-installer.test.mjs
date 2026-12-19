@@ -47,6 +47,22 @@ describe("the oh-my-stack npm package", () => {
     expect(outside).toEqual([]);
   });
 
+  test("the packaged UI driver links to runnable examples without a new public skill", () => {
+    const skills = "plugins/pstack/skills";
+    const read = (path) => execFileSync("tar", ["-xOf", packed.filename, `package/${skills}/poteto-mode/${path}`], { cwd: dir, encoding: "utf8" });
+    const driver = read("SKILL.md").split("\n").find((line) => line.startsWith("- Shipping UI"));
+    const guide = driver?.match(/\]\((references\/ui-verification\.md)\)/)?.[1];
+    expect(guide).toBe("references/ui-verification.md");
+    expect(files.has(`${skills}/control-ui/SKILL.md`)).toBe(false);
+    const examples = [...read(guide).matchAll(/^```javascript\n([\s\S]*?)^```/gm)].map((match) => match[1]);
+    expect(examples.some((source) => source.includes("chromium.launch("))).toBe(true);
+    expect(examples.some((source) => source.includes("chromium.connectOverCDP("))).toBe(true);
+    for (const input of examples) {
+      const result = spawnSync("node", ["--input-type=module", "--check"], { input, encoding: "utf8" });
+      expect(result.status, result.stderr).toBe(0);
+    }
+  });
+
   test("runs doctor from the unpacked tarball against this repository on GitHub", () => {
     const unpacked = join(dir, "unpacked");
     mkdirSync(unpacked);
@@ -61,3 +77,19 @@ describe("the oh-my-stack npm package", () => {
     expect([report.version, report.source]).toEqual([packed.version, HOME_REPO]);
   });
 });
+
+test("a Git checkout with core.autocrlf=true preserves every plugin blob", () => {
+  const checkout = join(dir, "autocrlf");
+  mkdirSync(checkout);
+  const git = (...args) => execFileSync("git", ["-c", "core.autocrlf=true", ...args], { cwd: repoRoot, encoding: "utf8" });
+  const entries = git("ls-files", "-s", "-z", "plugins/pstack").split("\0").filter(Boolean);
+  expect(entries.length).toBeGreaterThan(0);
+  const paths = entries.map((entry) => entry.split("\t")[1]);
+  execFileSync("git", ["-c", "core.autocrlf=true", "checkout-index", "--prefix=" + checkout + "/", "-z", "--stdin"], {
+    cwd: repoRoot, input: paths.join("\0") + "\0",
+  });
+  const hashes = execFileSync("git", ["hash-object", "--no-filters", "--stdin-paths"], {
+    cwd: checkout, input: paths.join("\n") + "\n", encoding: "utf8",
+  }).trim().split("\n");
+  expect(paths.filter((_, i) => hashes[i] !== entries[i].split(" ")[1])).toEqual([]);
+}, 30000);

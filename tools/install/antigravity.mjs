@@ -8,7 +8,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { check, pluginIntact, readJson, swapInCopy } from "./common.mjs";
+import { check, managedCopy, preserveExtras, pluginIntact, readJson, swapInCopy } from "./common.mjs";
 
 export const ANTIGRAVITY_MANIFEST = ".antigravity-plugin/plugin.json";
 // The install directory, which keys Antigravity's plugin namespace and enabled state in config.json.
@@ -60,14 +60,21 @@ export function installAntigravity(home, { pluginRoot, version, skills, platform
   const path = installPath(home);
   const legacyPath = legacyInstallPath(home);
   const steps = [];
+  managedCopy(path, pluginRoot);
+  const legacy = managedCopy(legacyPath, pluginRoot, true);
+  const backupDir = join(home.dir, "config");
   const before = installedVersion(path);
   if (before !== version || !intact(path, { pluginRoot, skills, platform })) {
     // T3 creates the profile private, and keeps it so when it starts the instance.
     mkdirSync(home.dir, { recursive: true, mode: 0o700 });
-    swapInCopy(pluginRoot, path, (fresh) => writeFileSync(join(fresh, "hooks.json"), hooksFile(platform)));
+    swapInCopy(pluginRoot, path, (fresh) => writeFileSync(join(fresh, "hooks.json"), hooksFile(platform)), (old) => {
+      managedCopy(old, pluginRoot);
+      preserveExtras(old, pluginRoot, backupDir, steps);
+    });
     steps.push(before === undefined ? `installed ${version}` : before === version ? `reinstalled ${version}, whose files were missing or changed` : `updated ${before} to ${version}`);
   }
-  if (existsSync(legacyPath)) {
+  if (legacy) {
+    preserveExtras(legacyPath, pluginRoot, backupDir, steps);
     rmSync(legacyPath, { recursive: true, force: true });
     steps.push(`removed legacy ${LEGACY_DIR}`);
   }

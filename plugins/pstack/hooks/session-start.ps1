@@ -148,7 +148,7 @@ function ReadSheetLines([string] $sheet) {
     }
 }
 
-function T3ModelContext {
+function T3SheetPath {
     $t3 = $env:T3CODE_THREAD_ID -or $env:T3_ACP_MCP_ENDPOINT -or
         $env:CLAUDE_CODE_ENTRYPOINT -ceq 't3-code' -or
         $env:CODEX_INTERNAL_ORIGINATOR_OVERRIDE -ceq 'T3 Code' -or
@@ -156,9 +156,10 @@ function T3ModelContext {
     if (-not $t3) { return '' }
 
     $config = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $env:USERPROFILE '.config' }
-    $path = Join-Path $config 't3-pstack/models.md'
-    $lines = @(ReadSheetLines $path)
-    if (HasOrdinal $lines 'session hook: off') { return '' }
+    Join-Path $config 't3-pstack/models.md'
+}
+
+function T3ModelContext([string] $path, [string[]] $lines) {
     $roles = @($lines | Where-Object { $_ -cmatch '^[a-z][a-z ,-]*: ' -and $_ -cnotmatch '^session hook: ' })
     if ($roles.Count -eq 0) { return '' }
     $headers = @($lines | Where-Object { $_ -cmatch '^# (defaults|budget):' })
@@ -214,16 +215,23 @@ switch -CaseSensitive ($Runtime) {
 # A missing, unreadable, or undecodable sheet leaves $sheetLines null and the
 # hook on, as session-start.sh does.
 $sheetLines = ReadSheetLines $sheet
+$t3Lines = $null
+if ($Runtime -ceq 'codex' -or $Runtime -ceq 'agy') {
+    $t3Path = T3SheetPath
+    if ($t3Path) { $t3Lines = ReadSheetLines $t3Path }
+}
 # Off drops the mandate. The Antigravity, Copilot, and Muse hooks go on to
 # inject the sheet's checked role lines without it, as session-start.sh does.
-$off = 'off'.Equals($env:PSTACK_SESSION_HOOK, [System.StringComparison]::Ordinal) -or (HasOrdinal $sheetLines 'session hook: off')
+$off = 'off'.Equals($env:PSTACK_SESSION_HOOK, [System.StringComparison]::Ordinal) -or
+    (HasOrdinal $sheetLines 'session hook: off') -or (HasOrdinal $t3Lines 'session hook: off')
 if ($off -and $Runtime -cne 'agy' -and $Runtime -cne 'muse' -and $Runtime -cne 'copilot') {
     exit 0
 }
 
 $output = if ($off) { '' } else { ReadHookFile $context }
+$t3 = if (!$off -and $t3Lines) { T3ModelContext $t3Path $t3Lines } else { '' }
 if ($Runtime -ceq 'codex') {
-    $output += T3ModelContext
+    $output += $t3
 }
 if ($Runtime -ceq 'agy') {
     $output = if ($off) { '' } else { AsText $output }
@@ -231,7 +239,6 @@ if ($Runtime -ceq 'agy') {
         $notes = (AgyModelNotes $sheetLines).TrimStart([char]10)
         if ($notes) { $output = if ($output) { $output + "`n`n" + $notes } else { $notes } }
     }
-    $t3 = T3ModelContext
     if ($t3) {
         if (-not $output) { $t3 = $t3.TrimStart([char]10) }
         $output += $t3

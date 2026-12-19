@@ -169,6 +169,40 @@ describe("T3 SessionStart model injection and Codex PreToolUse guard", () => {
   });
 
   const powerShell = process.env.PSTACK_TEST_POWERSHELL ?? (process.platform === "win32" ? "powershell.exe" : undefined);
+  for (const [shell, runtimes] of [["sh", ["codex", "claude", "agy", "kiro"]], ["PowerShell", ["codex", "agy"]]]) {
+    for (const runtime of runtimes) {
+      test.skipIf(shell === "PowerShell" && !powerShell)(`${shell} ${runtime} respects session hook: off in the T3 sheet`, () => {
+        const home = tempHome();
+        const config = join(home, ".config");
+        mkdirSync(join(config, "t3-pstack"), { recursive: true });
+        writeFileSync(join(config, "t3-pstack/models.md"), "\uFEFFsession hook: off\r\nbug-fix: codex/test\r\n", "utf16le");
+        function start(t3) {
+          const env = {
+            PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, HOME: home, USERPROFILE: home,
+            XDG_CONFIG_HOME: config, CLAUDE_PLUGIN_ROOT: pluginRoot, T3CODE_THREAD_ID: t3 ? "fixture" : "",
+          };
+          const options = { cwd: pluginRoot, env, encoding: "utf8" };
+          const r = shell === "sh"
+            ? spawnSync("sh", [sessionStartSh, runtime, pluginRoot], options)
+            : spawnSync(powerShell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(pluginRoot, "hooks/session-start.ps1"), runtime], options);
+          expect({ status: r.status, stderr: r.stderr }).toEqual({ status: 0, stderr: "" });
+          return r.stdout.trim();
+        }
+        expect(start(true)).toBe(runtime === "agy" ? "{}" : "");
+        // Kiro uses the machine sheet as its own native sheet.
+        if (runtime !== "kiro") expect(start(false)).toContain("You have pstack.");
+        if (runtime === "agy") {
+          mkdirSync(join(home, ".gemini/config"), { recursive: true });
+          writeFileSync(join(home, ".gemini/config/pstack-models.md"), "bug-fix: pro @high\n");
+          const notes = JSON.parse(start(true)).injectSteps[0].systemMessage.systemMessage;
+          expect(notes).toContain("bug-fix: pro");
+          expect(notes).not.toContain("You have pstack.");
+          expect(notes).not.toContain("<T3_PSTACK_MODELS");
+        }
+      });
+    }
+  }
+
   test.skipIf(!powerShell)("PowerShell keeps native Antigravity choices and adds the T3 role table", () => {
     const home = tempHome();
     const config = join(home, ".config");

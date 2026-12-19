@@ -108,18 +108,6 @@ if [ -f "$sheet" ] && [ -r "$sheet" ] && normalized=$(sh "$reader" "$sheet"); th
 else
   normalized=
 fi
-# PSTACK_SESSION_HOOK=off reaches sessions whose home starts empty, such as
-# Claude Code cloud sessions, where no user sheet survives. Off drops the
-# mandate. Antigravity's agent cannot read its sheet, Muse's is never told to,
-# and Copilot's read asks for path access, so those hooks go on below to
-# inject the sheet's checked lines without the mandate.
-off=0
-if [ "${PSTACK_SESSION_HOOK:-}" = off ] || printf '%s\n' "$normalized" | grep -qx 'session hook: off'; then
-  case "$runtime" in
-    agy | copilot | muse) off=1 ;;
-    *) exit 0 ;;
-  esac
-fi
 
 t3_sheet="${XDG_CONFIG_HOME:-$HOME/.config}/t3-pstack/models.md"
 
@@ -135,13 +123,33 @@ is_t3_session() {
   esac
 }
 
+# Read the T3 sheet once for both the routing decision and the role table.
+t3_norm=
+case "$runtime" in
+  kiro) t3_norm=$normalized ;;
+  agy | claude | codex)
+    if is_t3_session && [ -f "$t3_sheet" ] && [ -r "$t3_sheet" ]; then
+      t3_norm=$(sh "$reader" "$t3_sheet" 2>/dev/null) || t3_norm=
+    fi
+    ;;
+esac
+
+# PSTACK_SESSION_HOOK=off reaches sessions whose home starts empty, such as
+# Claude Code cloud sessions, where no user sheet survives. Off drops the
+# mandate. Antigravity's agent cannot read its sheet, Muse's is never told to,
+# and Copilot's read asks for path access, so those hooks go on below to
+# inject the sheet's checked lines without the mandate.
+off=0
+if [ "${PSTACK_SESSION_HOOK:-}" = off ] || printf '%s\n' "$normalized" "$t3_norm" | grep -qx 'session hook: off'; then
+  t3_norm=
+  case "$runtime" in
+    agy | copilot | muse) off=1 ;;
+    *) exit 0 ;;
+  esac
+fi
+
 print_t3_models() {
-  is_t3_session || return 0
-  [ -f "$t3_sheet" ] && [ -r "$t3_sheet" ] || return 0
-  t3_norm=$(sh "$reader" "$t3_sheet" 2>/dev/null) || return 0
-  if printf '%s\n' "$t3_norm" | grep -qx 'session hook: off'; then
-    return 0
-  fi
+  [ -n "$t3_norm" ] || return 0
   t3_roles=$(printf '%s\n' "$t3_norm" | grep -E '^[a-z][a-z ,-]*: ' | grep -v '^session hook: ' || true)
   [ -n "$t3_roles" ] || return 0
   printf '\n<T3_PSTACK_MODELS path="%s">\n' "$t3_sheet"
@@ -211,4 +219,17 @@ if [ "$runtime" = kiro ]; then
 fi
 
 cat "${CLAUDE_PLUGIN_ROOT}/hooks/session-start-context.md"
+
+# Orca sets ORCA_TERMINAL_HANDLE in its terminals and ORCA_STRUCTURED_SESSION in
+# its chat panel. Only there can an Orca worker report back to this session.
+if [ "$runtime" = claude ] && [ -n "${ORCA_TERMINAL_HANDLE:-}${ORCA_STRUCTURED_SESSION:-}" ] &&
+  printf '%s\n' "$normalized" | grep -q '^orca seats:[[:space:]]*[^[:space:]]'; then
+  printf '\nThis session runs in Orca. Use `%s` for every role, including `orca seats:`, even if CLAUDE.md imports another sheet. Before `arena` or `interrogate` fans out, read `%s`.\n' \
+    "$sheet" "${CLAUDE_PLUGIN_ROOT}/skills/poteto-mode/references/orca-seats.md"
+  # Claude Code sets sdk-cli for `claude -p`, which Orca cannot wake. The
+  # variable is undocumented, so any other value keeps the reference's default.
+  if [ "${CLAUDE_CODE_ENTRYPOINT:-}" = sdk-cli ] && [ -z "${ORCA_STRUCTURED_SESSION:-}" ]; then
+    printf 'This is a `claude -p` session, so Orca cannot wake it. When a panel runs, stay in the turn as the seats reference says.\n'
+  fi
+fi
 print_t3_models
