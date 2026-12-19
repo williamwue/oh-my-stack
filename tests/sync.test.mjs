@@ -101,6 +101,12 @@ describe("applySubstitutions", () => {
     expect(text).toBe("Prefer AskUserQuestion here.");
   });
 
+  test("the no-prose inventory maps both Cursor paths to the shipped Claude paths", () => {
+    const source = "`AGENTS.md`, `CLAUDE.md`, `.cursor/rules/**`, `.cursor/skills/**`, and architecture or spec docs";
+    const { text } = applySubstitutions(source, RULES.substitutions, "skills/no-prose/SKILL.md");
+    expect(text).toBe("`AGENTS.md`, `CLAUDE.md`, `.claude/rules/**`, `.claude/skills/**`, and architecture or spec docs");
+  });
+
   test("the override sheet path becomes the port's sheet name", () => {
     const { text } = applySubstitutions(
       "Use `arena runners` from `~/.cursor/rules/pstack-models.mdc` when present.",
@@ -361,6 +367,20 @@ describe("parseForks", () => {
 
   test("keys each entry by its path under the component", () => {
     expect(parse({}).kit).toEqual(new Map([["s.md", entry]]));
+  });
+
+  test("OMS records pstack-claude changes separately from Cursor component forks", () => {
+    const parsePort = (file, value = entry) => parseForks({
+      kit: { [path]: entry },
+      "pstack-claude": { [file]: value },
+    }, components);
+    const hooks = "plugins/pstack/hooks/session-start.sh";
+    expect(parsePort(hooks)["pstack-claude"].get(hooks)).toEqual(entry);
+    expect(parsePort("tools/sync.mjs").kit).toEqual(parse({}).kit);
+    expect(() => parsePort(hooks, { ...entry, why: "" })).toThrow("why must be a sentence");
+    for (const file of ["../outside", "/tmp/file", "a/../b", "C:\\file", ""]) {
+      expect(() => parsePort(file)).toThrow("repo-relative");
+    }
   });
 
   test("a malformed entry fails naming the component and path", () => {

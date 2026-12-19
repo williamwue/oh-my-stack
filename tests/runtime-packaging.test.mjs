@@ -124,7 +124,7 @@ describe("manifests", () => {
   test("the plugin and marketplace manifests agree on every fact they repeat", () => {
     const shared = ({ name, author, homepage, repository, license, keywords }) =>
       ({ name, author, homepage, repository, license, keywords });
-    expect(claude.displayName).toBeUndefined();
+    expect(claude.displayName).toBe("pstack (Claude Code port)");
     expect(Object.values(shared(claude))).not.toContain(undefined);
     expect(shared(codex)).toEqual(shared(claude));
     expect(claudeMarketplace.owner).toEqual(claude.author);

@@ -7,7 +7,7 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, symlinkSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
-import { checkSheet, parseSheet } from "../../plugins/pstack/skills/setup-pstack/scripts/t3-sheet.mjs";
+import { checkSheet, parseSheet, readSheet } from "../../plugins/pstack/skills/setup-pstack/scripts/t3-sheet.mjs";
 import { check, tempBeside, writeAtomic } from "./common.mjs";
 
 export const HOME_SHEET = "t3-pstack-models.md";
@@ -52,9 +52,10 @@ function outsideHomes(path, homes) {
 export function moveSheet(sheet, homes) {
   const steps = [];
   if (!isFile(sheet)) {
+    if (lstatSync(sheet, { throwIfNoEntry: false })) return steps;
     const found = [...new Set(homeSheets(homes).filter(isFile).map((path) => realpathSync(path)))];
     if (!found.length) return steps;
-    if (new Set(found.map((path) => readFileSync(path, "utf8"))).size > 1) return steps;
+    if (!found.every((path) => sameBytes(path, found[0]))) return steps;
     mkdirSync(dirname(sheet), { recursive: true });
     const kept = found.find((path) => outsideHomes(path, homes));
     if (kept) {
@@ -69,7 +70,7 @@ export function moveSheet(sheet, homes) {
   for (const path of homeSheets(homes)) {
     if (!existsSync(dirname(path)) || resolvesTo(path, sheet)) continue;
     const present = lstatSync(path, { throwIfNoEntry: false });
-    if (present && isFile(path) && (present.isSymbolicLink() || !sameBytes(path, sheet))) continue;
+    if (present && (!present.isFile() || !sameBytes(path, sheet))) continue;
     const done = link(sheet, path);
     if (done) steps.push(done === "linked" ? `linked ${path} to it` : `copied it to ${path}, ${REFUSED}`);
   }
@@ -78,10 +79,12 @@ export function moveSheet(sheet, homes) {
 
 export function doctorSheet(sheet, homes, { catalog, roles, tiers, retired = [], hint }) {
   const paths = homeSheets(homes);
+  const invalid = [sheet, ...paths].filter((path) => lstatSync(path, { throwIfNoEntry: false }) && !isFile(path));
+  if (invalid.length) return invalid.map((path) => check("model sheet", false, `${path} must be a regular file`, SETUP_HINT));
   const old = paths.filter(isFile);
   const validate = (lines) => checkSheet(lines, { roles, defaults: tiers, catalog, retired });
   if (!isFile(sheet)) {
-    const differ = new Set(old.map((path) => readFileSync(path, "utf8"))).size > 1;
+    const differ = !old.every((path) => sameBytes(path, old[0]));
     const checks = [];
     if (old.length) {
       checks.push(
@@ -97,7 +100,7 @@ export function doctorSheet(sheet, homes, { catalog, roles, tiers, retired = [],
       return old.length ? checks : [check("model defaults", true, "built-in small profile (pass --catalog to check targets)")];
     }
     for (const path of old) {
-      const problems = validate(parseSheet(readFileSync(path, "utf8")));
+      const problems = validate(parseSheet(readSheet(path)));
       checks.push(check("legacy sheet targets", problems.length === 0, `${path}: ${problems.join("; ") || "effective roles match the catalog"}`, SETUP_HINT));
     }
     if (!old.length || old.length < paths.length) {
@@ -106,7 +109,7 @@ export function doctorSheet(sheet, homes, { catalog, roles, tiers, retired = [],
     }
     return checks;
   }
-  const lines = parseSheet(readFileSync(sheet, "utf8"));
+  const lines = parseSheet(readSheet(sheet));
   const problems = validate(lines);
   // A retired line passes, so a released sheet keeps working, and setup-pstack
   // drops it on its next run.

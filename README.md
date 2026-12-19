@@ -2,8 +2,8 @@
 
 OMS 只发布一个插件 `pstack@oms`。它由两个开源项目重新组合而成：
 
-- [pstack-claude v0.9.185](https://github.com/michael-denyer/pstack-claude/tree/v0.9.185)：负责 Claude Code、Codex、OpenCode、Pi 等原生宿主的 pstack（同步至 cursor/plugins 的 pstack v0.15.51）。
-- [t3-pstack v2.11.1](https://github.com/chhoumann/t3-pstack/tree/v2.11.1) 的安装器（含 OpenCode）、T3 模型表、协调者停机规则与 PR 评审静默窗口；派发层已精简为顺应 T3 Code 原生编排规则的薄适配，配合 `SessionStart` 模型表直注与 Codex `PreToolUse` 守卫，见 [T3 适配](docs/t3.md)。
+- [pstack-claude v1.0.0](https://github.com/michael-denyer/pstack-claude/tree/v1.0.0)：负责 Claude Code、Codex、OpenCode、Pi 等原生宿主的 pstack（同步至 cursor/plugins 的 pstack v0.15.51）。
+- [t3-pstack v2.11.1](https://github.com/chhoumann/t3-pstack/tree/v2.11.1) 的安装器（含 OpenCode）、T3 模型表、协调者停机规则与 PR 评审静默窗口。安装器另选取了 [v3.1.2](https://github.com/chhoumann/t3-pstack/compare/v2.11.1...v3.1.2) 的修复。派发层已精简为顺应 T3 Code 原生编排规则的薄适配，配合 `SessionStart` 模型表直注与 Codex `PreToolUse` 守卫，见 [T3 适配](docs/t3.md)。
 
 同一套技能在原生宿主上使用宿主自带的子代理派发；在提供 T3 编排工具的会话中，启动钩子会自动注入 `~/.config/t3-pstack/models.md`（若存在），并按 [T3 映射](plugins/pstack/skills/poteto-mode/references/t3-tools.md) 顺应 T3 编排规则使用 `delegate_task` 或显式 `model` 的原生子代理。没有 T3 工具时，行为与 pstack-claude 一致。
 
@@ -23,7 +23,7 @@ npx -y oh-my-stack@latest install
 
 安装器以 npm 包 `oh-my-stack` 发布，需要 Node 20 或更高版本。带上 `@latest`，npx 才不会复用缓存里的旧版本。要运行某个版本的安装器，写出版本号，例如 `npx -y oh-my-stack@3.0.6 doctor`。旧命令 `npx -y github:williamwue/oh-my-stack` 在 npm 12 下需要加 `--allow-git=all`。
 
-安装器会找出 T3 管理的每个 Claude Code、Codex 和 Antigravity 实例，把 `pstack@oms` 装进去。它还会把 Codex marketplace 固定到当前发布 tag，信任 Codex 的 session-start hook，并把模型表迁移到 `~/.config/t3-pstack/models.md`。重复运行不会产生额外改动。`update` 与 `install` 相同，`doctor` 只做检查、不写入。用 `--source <目录>` 可以从本地检出安装。
+安装器会找出 T3 管理的每个 Claude Code、Codex 和 Antigravity 实例，把 `pstack@oms` 装进去。它还会把 Codex marketplace 固定到当前发布 tag，在验证插件内容后信任 Codex 的 `SessionStart` 和 `PreToolUse` Hook，并把模型表迁移到 `~/.config/t3-pstack/models.md`。重复运行不会产生额外改动。`update` 与 `install` 相同，`doctor` 只做检查、不写入。用 `--source <目录>` 可以从本地检出安装。
 
 装好后，T3 会在缺少模型表或角色行时使用内置 small 档。要改用其他档位或设置角色覆盖，在新的 T3 会话中运行 `pstack:setup-pstack`。用 `doctor --catalog <file>` 校验有效角色。默认角色和 panel 席位见 [T3 映射的 Models 段](plugins/pstack/skills/poteto-mode/references/t3-tools.md#models)。
 

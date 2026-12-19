@@ -15,7 +15,7 @@
 // folder, else ~/.kiro. T3 runs its `config.binaryPath`, else kiro-cli
 // (packages/provider-kiro/src/server/acpSupport.ts and driver.ts).
 import { createHash } from "node:crypto";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 import { expandHome as expand, readJsonText } from "./common.mjs";
@@ -65,16 +65,19 @@ function kiroHome(value, home) {
 // to start the CLI (apps/server/src/serverSettings.ts persistSettingsSecrets).
 function kiroInstanceHome(instance, home, inherited) {
   const variable = (instance.environment ?? []).findLast((v) => v.name === HARNESSES.kiro.env);
-  if (variable?.secret || variable?.valueRedacted === true) return { secret: true };
+  if (sensitive(variable)) return { secret: true };
   const bin = trimmed(instance.config?.binaryPath);
   return { ...kiroHome(variable ? variable.value : inherited, home), bin: bin && expand(bin, home) };
 }
 
+const sensitive = (v) => v?.secret || v?.sensitive || v?.valueRedacted;
+
 function instanceHome(instance, harness, home, inherited) {
   if (harness === "kiro") return kiroInstanceHome(instance, home, inherited);
   const config = instance.config ?? {};
-  const instanceEnv = Object.fromEntries((instance.environment ?? []).map((v) => [v.name, v.value ?? ""]));
-  const dir = trimmed(config.homePath) ?? trimmed(instanceEnv[HARNESSES[harness].env]);
+  const variable = (instance.environment ?? []).findLast((v) => v.name === HARNESSES[harness].env);
+  if (!trimmed(config.homePath) && sensitive(variable)) return { secret: true };
+  const dir = trimmed(config.homePath) ?? trimmed(variable?.value);
   const bin = trimmed(config.binaryPath);
   const shadow = trimmed(config.shadowHomePath);
   return {
@@ -115,6 +118,7 @@ export function discoverHomes({ env, home, claudeHomes = [], codexHomes = [], ki
     if (bin && entry.bin === cli) entry.bin = bin;
     if (ignored) (entry.ignored ??= []).push({ value: ignored, from });
     homes.set(key, entry);
+    return entry;
   };
 
   for (const harness of ["claude", "codex"]) add({ harness, dir: join(home, HARNESSES[harness].home), from: "default" });
@@ -125,16 +129,32 @@ export function discoverHomes({ env, home, claudeHomes = [], codexHomes = [], ki
   const settingsPath = t3SettingsPath(env, home);
   const settings = readT3Settings(settingsPath);
   const found = settingsHomes(settings, settingsPath, home, env[HARNESSES.kiro.env]);
-  const secrets = found.filter((at) => at.secret).map((at) => at.from);
+  const secrets = found.filter((at) => at.secret).map(({ from, harness }) => ({ from, harness, variable: HARNESSES[harness].env }));
   found.filter((at) => !at.secret).forEach(add);
   // A Codex shadow home is T3's auth overlay: its config.toml, plugins, and
   // skills are symlinks into the shared home, which is the one to install into.
-  const shadows = new Set(found.map(({ shadow }) => shadow).filter(Boolean));
+  const shadows = new Set();
+  for (const { harness, shadow, dir, bin } of found) {
+    if (harness !== "codex" || !shadow) continue;
+    shadows.add(real(shadow));
+    if (!existsSync(join(shadow, "config.toml"))) continue;
+    const distinct = (part) => {
+      const path = join(shadow, part);
+      const target = lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ? resolve(shadow, readlinkSync(path)) : path;
+      return real(target) !== real(join(dir, part));
+    };
+    const configPrivate = distinct("config.toml");
+    const pluginsPrivate = distinct("plugins");
+    if (configPrivate || pluginsPrivate) {
+      const entry = add({ harness, dir: shadow, from: "distinct shadow", bin });
+      if (configPrivate !== pluginsPrivate) entry.partialShadow = dir;
+    }
+  }
   for (const [harness, { env: variable }] of Object.entries(HARNESSES)) {
     const value = trimmed(env[variable]);
     if (!value) continue;
     const at = harness === "kiro" ? kiroHome(value, home) : { dir: resolve(value) };
-    if (!shadows.has(at.dir)) add({ harness, from: variable, ...at });
+    if (harness !== "codex" || !shadows.has(real(at.dir))) add({ harness, from: variable, ...at });
   }
   const flagged = { claude: claudeHomes, codex: codexHomes, kiro: kiroHomes };
   for (const [harness, dirs] of Object.entries(flagged)) {

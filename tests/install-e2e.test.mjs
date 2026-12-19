@@ -30,7 +30,7 @@ import { hookDigest } from "../tools/plugin.mjs";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const version = JSON.parse(readFileSync(join(repoRoot, "plugins/pstack/.claude-plugin/plugin.json"), "utf8")).version;
-const ROUTING = "You have t3-pstack, pstack for T3 Code.";
+const ROUTING = "You have pstack.";
 const SHEET = "# budget: large (xhigh)\nbug-fix: inherit-parent\nsession hook: on\n";
 
 let root;
@@ -56,7 +56,10 @@ function installer(command, source = repoRoot, ...args) {
 
 const row = (report, dir) => report.homes.find((h) => h.dir === join(home, dir));
 const failing = (checks) => checks.filter((c) => !c.ok && !c.warn).map((c) => `${c.name}: ${c.detail}`);
-const HOOK = "pstack@oms:hooks/codex-hooks.json:session_start:0:0";
+const HOOKS = ["pre_tool_use", "session_start"].map((event) => `pstack@oms:hooks/codex-hooks.json:${event}:0:0`);
+const trustedHooks = (state) => HOOKS.map((key) => `trusted hook ${key} (was ${state})`);
+const hookReport = (state, intact = true) => "plugin hooks trusted: " +
+  HOOKS.map((key) => `${key} ${state}${intact ? "" : ", not from the hooks/codex-hooks.json this release pins"}`).join("; ");
 
 // The plugin as a marketplace of its own, outside this checkout.
 function pluginCopy(dir) {
@@ -157,6 +160,8 @@ describe.skipIf(!enabled)("the installer, end to end", () => {
     mkdirSync(codexHome, { recursive: true });
     sh("codex", ["plugin", "marketplace", "add", repoRoot], { CODEX_HOME: codexHome });
     sh("codex", ["plugin", "add", "pstack@oms"], { CODEX_HOME: codexHome });
+    // Exclude development dependencies that a published release never ships.
+    rmSync(join(codexHome, "plugins/cache/oms/pstack", version, "skills/poteto-mode/scripts/node_modules"), { recursive: true, force: true });
     mkdirSync(join(home, ".claude"), { recursive: true });
     writeFileSync(join(home, ".claude/t3-pstack-models.md"), SHEET);
     symlinkSync(join(home, ".claude/t3-pstack-models.md"), join(codexHome, "t3-pstack-models.md"));
@@ -186,7 +191,7 @@ describe.skipIf(!enabled)("the installer, end to end", () => {
     const { status, report } = installer("doctor");
     expect(status).toBe(1);
     expect(failing(row(report, ".codex").checks)).toEqual([
-      `session-start hook trusted: ${HOOK} untrusted`,
+      hookReport("untrusted"),
     ]);
     expect(failing(row(report, ".claude-pool").checks)).toEqual([
       `other-scope records: project ${home} at 1.0.11`,
@@ -203,12 +208,12 @@ describe.skipIf(!enabled)("the installer, end to end", () => {
     expect(failing([...report.homes.flatMap((h) => h.checks), ...report.sheet.checks])).toEqual([]);
     expect(status).toBe(0);
     expect(row(report, ".codex").steps).toEqual([
-      `trusted hook ${HOOK} (was untrusted)`,
+      ...trustedHooks("untrusted"),
     ]);
     expect(row(report, ".codex-work").steps).toEqual([
       `added the oms marketplace from ${repoRoot.replace(/\/$/, "")}`,
       `installed ${version}`,
-      `trusted hook ${HOOK} (was untrusted)`,
+      ...trustedHooks("untrusted"),
     ]);
     const pool = row(report, ".claude-pool").steps;
     expect(pool[0]).toBe(`moved the project-scope record for ${home} from 1.0.11 to ${version}`);
@@ -269,16 +274,16 @@ describe.skipIf(!enabled)("the installer, end to end", () => {
     // deleted skill takes the trust with it until the files are back.
     const doctor = installer("doctor").report;
     expect(failing(row(doctor, ".codex").checks)).toEqual([
-      `installed: its files in ${codexCache} are missing`,
-      `session-start hook trusted: ${HOOK} modified`,
+      `installed: its files in ${codexCache} are missing or changed`,
+      hookReport("modified", false),
     ]);
     expect(failing(row(doctor, ".claude-pool").checks)).toEqual([
       `installed: ${version}, but its files at ${poolRecord.installPath} are missing`,
     ]);
-    expect(failing(row(doctor, ".codex-work").checks)).toEqual(["enabled: no", "session-start hook trusted: no t3-pstack hook listed"]);
+    expect(failing(row(doctor, ".codex-work").checks)).toEqual(["enabled: no", "plugin hooks trusted: no pstack@oms hooks listed"]);
 
     const { status, report } = installer("install");
-    expect(row(report, ".codex").steps).toEqual([`reinstalled ${version}, whose files were missing`]);
+    expect(row(report, ".codex").steps).toEqual([`reinstalled ${version}, whose files were missing or changed`]);
     expect(row(report, ".claude-pool").steps).toEqual([`reinstalled ${version}, whose files were missing`]);
     expect(row(report, ".codex-work").steps).toEqual(["enabled it"]);
     expect(status).toBe(0);
@@ -337,13 +342,14 @@ describe.skipIf(!enabled)("the installer, on a t3-pstack marketplace from anothe
     const foreign = `marketplace: ${counterfeit}, which is neither williamwue/oh-my-stack nor --source`;
     expect(failing(row(report, ".codex").checks)).toEqual([
       foreign,
-      `session-start hook trusted: ${HOOK} untrusted, not from the hooks/codex-hooks.json this release pins`,
+      `installed: its files in ${join(home, ".codex/plugins/cache/oms/pstack", version)} are missing or changed`,
+      hookReport("untrusted", false),
     ]);
     expect(failing(row(report, ".claude").checks)).toEqual([foreign, "installed: not installed", "enabled: no"]);
     expect(row(report, ".codex-dev").steps).toEqual([
       `added the oms marketplace from ${repoRoot.replace(/\/$/, "")}`,
       `installed ${version}`,
-      `trusted hook ${HOOK} (was untrusted)`,
+      ...trustedHooks("untrusted"),
     ]);
 
     const after = await probe(join(home, ".codex"));
@@ -378,10 +384,11 @@ describe.skipIf(!enabled)("the installer, on a release that changes the hook ent
     const unpinned = installer("update", source);
     expect(unpinned.status).toBe(1);
     expect(row(unpinned.report, ".claude").steps).toEqual([`updated ${version} to ${next}`]);
-    expect(row(unpinned.report, ".codex").steps).toEqual([`updated ${version} to ${next}`]);
+    expect(row(unpinned.report, ".codex").steps).toEqual([]);
     expect(failing(row(unpinned.report, ".codex").checks)).toEqual([
-      `session-start hook trusted: ${HOOK} modified, not from the hooks/codex-hooks.json this release pins`,
+      `install: staged Codex plugin differs from release ${next} or its pinned hooks`,
     ]);
+    expect(existsSync(join(home, ".codex/plugins/cache/oms/pstack", version))).toBe(true);
 
     const pins = join(source, "tools/frozen-hooks.json");
     const pinned = JSON.parse(readFileSync(pins, "utf8"));
@@ -392,7 +399,7 @@ describe.skipIf(!enabled)("the installer, on a release that changes the hook ent
     expect(failing([...report.homes.flatMap((h) => h.checks), ...report.sheet.checks])).toEqual([]);
     expect(status).toBe(0);
     expect(row(report, ".claude").steps).toEqual([]);
-    expect(row(report, ".codex").steps).toEqual([`trusted hook ${HOOK} (was modified)`]);
+    expect(row(report, ".codex").steps).toEqual([`updated ${version} to ${next}`, ...trustedHooks("modified")]);
     const after = await probe(join(home, ".codex"));
     expect(after.hookEvents).toEqual(["hook/started", "hook/completed"]);
     expect(after.routedMessages).toBe(1);
@@ -436,7 +443,7 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     git("commit", "-qam", version);
     git("tag", tag);
     const untagged = join(root, "untagged");
-    sh("git", ["clone", "-q", "--no-tags", origin, untagged]);
+    sh("git", ["clone", "-q", "--no-local", "--no-tags", origin, untagged]);
     const urls = [
       [origin, `https://github.com/${HOME_REPO}.git`],
       [origin, "https://github.com/someone/t3-pstack.git"],
@@ -464,33 +471,71 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     expect(status).toBe(1);
     expect(failing(row(report, ".codex-unpinned").checks)).toEqual([
       `marketplace pin: none, expected ${tag}`,
-      `session-start hook trusted: ${HOOK} untrusted`,
+      hookReport("untrusted"),
     ]);
     expect(failing(row(report, ".codex-old").checks)).toEqual([
       `marketplace pin: v0.0.1, expected ${tag}`,
       `installed: 0.0.1, expected ${version}`,
-      `session-start hook trusted: ${HOOK} untrusted`,
+      hookReport("untrusted", false),
     ]);
     expect(pin(report, ".codex-unpinned").fix).toBe("rerun `npx -y oh-my-stack@latest install`");
   }, 300_000);
 
-  test("install pins every Codex home to the release tag, and the hook routes", async () => {
+  test("a mismatched Git release leaves the old pin and cache intact, then a valid upgrade saves extra files", () => {
+    const isolated = join(root, "repin");
+    const dir = join(isolated, ".codex");
+    mkdirSync(dir, { recursive: true });
+    codex(relative(home, dir), "plugin", "marketplace", "add", HOME_REPO, "--ref", "v0.0.1");
+    codex(relative(home, dir), "plugin", "add", PLUGIN_ID);
+    const config = join(dir, "config.toml");
+    const original = readFileSync(config, "utf8");
+    const plugins = join(dir, "plugins");
+    const note = join(plugins, "cache/oms/pstack/0.0.1/my-note");
+    writeFileSync(note, "keep");
+    const pkg = pluginCopy(join(root, "package"));
+    cpSync(join(repoRoot, "tools"), join(pkg, "tools"), { recursive: true });
+    const script = join(pkg, "plugins/pstack/hooks/codex-pre-tool-use.sh");
+    const bytes = readFileSync(script);
+    const update = () => {
+      const r = spawnSync("node", [join(pkg, "tools/install.mjs"), "update", "--json"], {
+        cwd: root, env: { ...process.env, HOME: isolated, GIT_ALLOW_PROTOCOL: "file" }, encoding: "utf8",
+      });
+      return { status: r.status, report: JSON.parse(r.stdout) };
+    };
+    writeFileSync(script, "different");
+    const rejected = update();
+    expect(rejected.status).toBe(1);
+    expect(failing(rejected.report.homes.flatMap((h) => h.checks))).toContain(`install: staged Codex plugin differs from release ${version} or its pinned hooks`);
+    expect(readFileSync(config, "utf8")).toBe(original);
+    expect(readFileSync(note, "utf8")).toBe("keep");
+    writeFileSync(script, bytes);
+    const accepted = update();
+    expect(accepted.status, JSON.stringify(accepted.report.homes)).toBe(0);
+    expect(readFileSync(config, "utf8")).toContain(`ref = "${tag}"`);
+    const saved = readdirSync(plugins).filter((name) => name.startsWith("oms-pstack.saved-"));
+    expect(saved).toHaveLength(1);
+    expect(readFileSync(join(plugins, saved[0], "my-note"), "utf8")).toBe("keep");
+  }, 300_000);
+
+  test("install pins every Codex home to the release tag", () => {
     const { status, report } = installer("install", null);
     console.log("pin:", JSON.stringify(report.homes.map(({ dir, steps }) => ({ dir: relative(home, dir), steps }))));
     expect(failing(report.homes.flatMap((h) => h.checks))).toEqual([]);
     expect(status).toBe(0);
-    const trustedHook = `trusted hook ${HOOK} (was untrusted)`;
     expect(row(report, ".codex").steps).toEqual([
       `added the oms marketplace from ${HOME_REPO}`,
       `pinned the marketplace to ${tag} (was unpinned)`,
       `installed ${version}`,
-      trustedHook,
+      ...trustedHooks("untrusted"),
     ]);
-    expect(row(report, ".codex-unpinned").steps).toEqual([`pinned the marketplace to ${tag} (was unpinned)`, trustedHook]);
-    expect(row(report, ".codex-old").steps).toEqual([`pinned the marketplace to ${tag} (was v0.0.1)`, `updated 0.0.1 to ${version}`, trustedHook]);
+    expect(row(report, ".codex-unpinned").steps).toEqual([`pinned the marketplace to ${tag} (was unpinned)`, ...trustedHooks("untrusted")]);
+    expect(row(report, ".codex-old").steps).toEqual([`pinned the marketplace to ${tag} (was v0.0.1)`, `updated 0.0.1 to ${version}`, ...trustedHooks("untrusted")]);
     for (const dir of PINNED) expect(marketplace(dir)).toBe(pinned(`https://github.com/${HOME_REPO}.git`));
     expect(pin(report, ".codex")).toEqual({ name: "marketplace pin", ok: true, detail: tag });
 
+  }, 300_000);
+
+  test("the pinned Git marketplace hook routes", async () => {
     const after = await probe(join(home, ".codex"));
     expect(after.hookEvents).toEqual(["hook/started", "hook/completed"]);
     expect(after.routedMessages).toBe(1);
@@ -516,7 +561,7 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
         `added the oms marketplace from ${source}`,
         `pinned the marketplace to ${tag} (was unpinned)`,
         `installed ${version}`,
-        `trusted hook ${HOOK} (was untrusted)`,
+        ...trustedHooks("untrusted"),
       ]);
       expect(marketplace(dir)).toBe(pinned(url));
       expect(row(report, ".codex").steps).toEqual([]);
@@ -525,7 +570,7 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     const local = pluginCopy(join(root, "local"));
     const fromDir = run(local, ".codex-local");
     expect(fromDir.status).toBe(0);
-    expect(row(fromDir.report, ".codex-local").steps).toEqual([`added the oms marketplace from ${local}`, `installed ${version}`, `trusted hook ${HOOK} (was untrusted)`]);
+    expect(row(fromDir.report, ".codex-local").steps).toEqual([`added the oms marketplace from ${local}`, `installed ${version}`, ...trustedHooks("untrusted")]);
     expect(pin(fromDir.report, ".codex-local")).toEqual({ name: "marketplace pin", ok: true, detail: "none, since a local directory has no tag" });
     expect(marketplace(".codex-local")).toBe(`[marketplaces.oms]\nsource_type = "local"\nsource = "${local}"`);
 
@@ -533,12 +578,9 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     expect(untagged.status).toBe(1);
     const steps = row(untagged.report, ".codex-untagged").steps;
     expect(steps[1]).toStartWith(`Codex could not fetch ${tag}, so the marketplace stays unpinned (`);
-    expect(steps.filter((_, i) => i !== 1)).toEqual([
-      "added the oms marketplace from someone/untagged",
-      `installed ${version}`,
-      `trusted hook ${HOOK} (was untrusted)`,
-    ]);
-    expect(failing(row(untagged.report, ".codex-untagged").checks)).toEqual([`marketplace pin: none, expected ${tag}`]);
+    expect(steps.filter((_, i) => i !== 1)).toEqual(["added the oms marketplace from someone/untagged"]);
+    expect(failing(row(untagged.report, ".codex-untagged").checks)).toContain(`marketplace pin: none, expected ${tag}`);
+    expect(existsSync(join(home, ".codex-untagged/plugins/cache/oms/pstack"))).toBe(false);
     expect(marketplace(".codex-untagged")).toBe('[marketplaces.oms]\nsource_type = "git"\nsource = "https://github.com/someone/untagged.git"');
   }, 300_000);
 
@@ -563,7 +605,7 @@ describe.skipIf(!enabled)("the installer, on Git marketplaces", () => {
     expect(failing(doctor.report.homes.flatMap((h) => h.checks))).toEqual([
       `marketplace pin: none, expected ${tag}`,
       `installed: 9.9.9, expected ${version}`,
-      `session-start hook trusted: ${HOOK} modified`,
+      hookReport("modified", false),
     ]);
 
     const { status, report } = installer("update", null);
@@ -583,7 +625,7 @@ describe.skipIf(!enabled)("the installer, on a Codex home that changes while it 
   const path = process.env.PATH;
   const hooksFile = () => join(home, ".codex/plugins/cache/oms/pstack", version, "hooks/codex-hooks.json");
   const configFile = () => join(home, ".codex/config.toml");
-  const attack = (at, files) => writeFileSync(process.env.CODEX_ATTACK, JSON.stringify({ at, files }));
+  const attack = (at, files, next) => writeFileSync(process.env.CODEX_ATTACK, JSON.stringify({ at, files, next }));
   let genuine;
   let config;
   let malicious;
@@ -636,23 +678,27 @@ describe.skipIf(!enabled)("the installer, on a Codex home that changes while it 
     expect(status).toBe(1);
     expect(row(report, ".codex").steps).toEqual([]);
     expect(failing(row(report, ".codex").checks)).toEqual([
-      `session-start hook trusted: no t3-pstack hook listed; Codex: skipping plugin hook in ${hooksFile()}: ` +
-        `failed to fingerprint plugin contents: unsupported plugin entry type: ${hooksFile()}`,
+      `install: unverified link or special file at ${hooksFile()}. Review and move it aside before updating`,
     ]);
     expect(await trustState()).toBe(null);
   }, 300_000);
 
   test("trusts nothing when the hooks file Codex listed is swapped for the pinned one before the installer reads it", async () => {
-    writeFileSync(hooksFile(), malicious);
-    attack("after hooks/list", { [hooksFile()]: genuine });
+    // Swap only while Codex lists the hooks, after cache verification.
+    attack("before hooks/list", { [hooksFile()]: malicious }, { at: "after hooks/list", files: { [hooksFile()]: genuine } });
     const { status, report } = installer("install");
     expect(existsSync(process.env.CODEX_ATTACK)).toBe(false);
     expect(status).toBe(1);
     expect(row(report, ".codex").steps).toEqual([]);
-    expect(failing(row(report, ".codex").checks)).toEqual([`session-start hook trusted: ${HOOK} untrusted`]);
+    expect(failing(row(report, ".codex").checks)).toEqual([hookReport("untrusted")]);
     expect(await trustState()).toBe(null);
 
-    // The attacker's entry, back for the next session, does not run.
+  }, 300_000);
+
+  test("a new session does not run a hook rejected during the trust check", async () => {
+    attack("before hooks/list", { [hooksFile()]: malicious }, { at: "after hooks/list", files: { [hooksFile()]: genuine } });
+    expect(installer("install").status).toBe(1);
+    expect(await trustState()).toBe(null);
     writeFileSync(hooksFile(), malicious);
     const after = await probe(join(home, ".codex"));
     expect(after.hookEvents).toEqual([]);
@@ -665,7 +711,7 @@ describe.skipIf(!enabled)("the installer, on a Codex home that changes while it 
     expect(existsSync(process.env.CODEX_ATTACK)).toBe(false);
     expect(status).toBe(1);
     expect(failing(row(report, ".codex").checks)).toEqual([
-      `install: Codex lists ${HOOK} modified with another entry after the trust write, so the installer took that trust back`,
+      `install: Codex lists ${HOOKS.map((key) => key + " modified with another entry").join(", ")} after the trust write, so the installer took that trust back`,
     ]);
     expect(await trustState()).toBe(null);
   }, 300_000);

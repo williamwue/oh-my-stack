@@ -1,0 +1,1 @@
+The existing UI driver instructions now link to a [web and Electron verification guide](../plugins/pstack/skills/poteto-mode/references/ui-verification.md). It shows how to check a visible state change with Playwright, select the right Electron window, and keep test data and recordings private. Browser selection still follows the host, user and project instructions.

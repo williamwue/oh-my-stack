@@ -3,7 +3,7 @@
 // shape of a doctor check.
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, chownSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, chownSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, extname, join, resolve } from "node:path";
 
@@ -33,7 +33,15 @@ export function readJson(path) {
 // directory by its real path.
 const GITHUB_URL = /^(?:https?:\/\/|ssh:\/\/git@|git@)github\.com[/:]([^/]+\/[^/]+?)(?:\.git)?\/?$/i;
 const github = (repo) => ({ key: `github:${repo.toLowerCase()}`, label: repo, repo });
-const gitUrl = (url) => (GITHUB_URL.test(url) ? { ...github(url.match(GITHUB_URL)[1]), label: url } : { key: `git:${url}`, label: url });
+const unknownSource = { key: "unknown", label: "unknown marketplace source" };
+const scpCredentials = /^[^/\\\s:]+:[^/\\\s]*@[^/\\\s]+:/;
+const gitUrl = (url) => {
+  if (typeof url !== "string") return unknownSource;
+  const clean = url.split(/[?#]/)[0].replace(/^(?!ssh:\/\/git@[^@/]+\/)([a-z][a-z0-9+.-]*:\/\/)[^/]*@/i, "$1");
+  if (scpCredentials.test(clean)) return unknownSource;
+  const match = clean.match(GITHUB_URL);
+  return match ? { ...github(match[1]), label: clean } : { key: `git:${clean}`, label: clean };
+};
 const directory = (path) => ({ key: `local:${existsSync(path) ? realpathSync(path) : resolve(path)}`, label: path });
 
 // The GitHub repository npx fetched this installer from, so a fork's own
@@ -57,7 +65,11 @@ export function npxOrigin(packageRoot) {
 // `user@host:path` is Git, and anything else is a directory, which must exist.
 export function parseSource(text, home) {
   if (/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/.test(text)) return { ...github(text), arg: text };
-  if (/^[a-z][a-z0-9+.-]*:\/\/|^[^/\\\s]+@[^/\\\s]+:/i.test(text)) return { ...gitUrl(text), arg: text };
+  if (/^[a-z][a-z0-9+.-]*:\/\/|^[^/\\\s]+@[^/\\\s]+:/i.test(text)) {
+    const source = gitUrl(text);
+    if (source.label !== text) throw new Error("use a credential-free source URL");
+    return { ...source, arg: text };
+  }
   const path = resolve(expandHome(text, home));
   if (!existsSync(path)) throw new Error(`--source ${text}: not owner/repo, a Git URL, or an existing directory`);
   return { ...directory(path), arg: path, local: path };
@@ -73,16 +85,16 @@ export function installHint(source) {
 // The sources a Claude Code home or a Codex home records for a marketplace.
 // A kind the installer never adds keys to itself, so it never matches.
 export function claudeSource(source) {
-  if (source.source === "github") return github(source.repo);
+  if (source.source === "github") return /^[\w-]+\/[\w.-]+$/.test(source.repo) ? github(source.repo) : unknownSource;
   if (source.source === "git") return gitUrl(source.url);
   if (source.source === "directory") return directory(source.path);
-  return { key: JSON.stringify(source), label: JSON.stringify(source) };
+  return unknownSource;
 }
 
 export function codexSource(entry) {
   if (entry.source_type === "git") return gitUrl(entry.source);
   if (entry.source_type === "local") return directory(entry.source);
-  return { key: JSON.stringify(entry), label: JSON.stringify(entry) };
+  return unknownSource;
 }
 
 // A home installs only from a marketplace whose every source is trusted.
@@ -102,7 +114,8 @@ export function marketplaceCheck(sources, { source, trusted }, remove) {
       "marketplace",
       false,
       `${labels}, which is neither ${HOME_REPO} nor --source`,
-      `if you trust it, rerun with --source ${foreign[0].label}; otherwise ${remove}, then ${hint}`,
+      foreign[0] === unknownSource ? `review the marketplace source before changing it, then ${hint}` :
+        `if you trust it, rerun with --source ${foreign[0].label}; otherwise ${remove}, then ${hint}`,
     );
   }
   const elsewhere = !sources.some((s) => s.key === source.key);
@@ -207,26 +220,89 @@ export function runCli(bin, args, env) {
       timeout: 300_000,
     });
   } catch (err) {
-    throw new Error(`${bin} ${args.join(" ")}: ${(err.stderr || err.stdout || err.message).trim()}`);
+    throw new Error(`${bin} ${args.join(" ")}: ${redactUrls((err.stderr || err.stdout || err.message).trim())}`);
   }
+}
+
+export function redactUrls(text) {
+  return text.replace(/[a-z][a-z0-9+.-]*:\/\/[^\s"']+/gi, (url) => gitUrl(url).label)
+    .replace(/[^/\s:]+:[^/\s]*@[^/\s]+:/g, "[redacted]:");
 }
 
 // A path beside `path` that nothing holds. Creating it with the `wx` flag or
 // symlinkSync fails rather than replace a file someone else put there.
 export const tempBeside = (path) => join(dirname(path), `.${basename(path)}.${randomUUID()}.t3-pstack.tmp`);
 
-// Replaces `path` with a copy of the plugin at `pluginRoot`, which `fill` may
-// add files to first. The whole tree is swapped in by rename, so a session
-// never loads half a plugin and files a release dropped do not linger.
-export function swapInCopy(pluginRoot, path, fill = () => {}) {
+const stat = (path) => lstatSync(path, { throwIfNoEntry: false });
+
+export function managedCopy(path, pluginRoot, legacy = false) {
+  if (!stat(path)) return false;
+  const manifest = ".claude-plugin/plugin.json";
+  if (stat(path).isDirectory() && !stat(join(path, ".git")) &&
+      stat(join(path, ".claude-plugin"))?.isDirectory() && stat(join(path, manifest))?.isFile() &&
+      stat(join(path, "skills"))?.isDirectory() && stat(join(path, "skills/poteto-mode"))?.isDirectory() &&
+      stat(join(path, "skills/poteto-mode/SKILL.md"))?.isFile()) {
+    const { name, repository } = readJson(join(path, manifest));
+    if (name === "pstack" && repository && repository === readJson(join(pluginRoot, manifest)).repository &&
+        stat(join(path, "models.t3.json"))?.isFile()) return true;
+    if (legacy && name === "t3-pstack" && repository === "https://github.com/chhoumann/t3-pstack") return true;
+  }
+  throw new Error(`unrecognized plugin at ${path}. Review and move it aside before updating`);
+}
+
+// Files outside the new release can be user data. Keep them outside discovery,
+// without following links or overwriting a backup from a previous update.
+export function preserveExtras(path, pluginRoot, backupDir, steps, saveEdits = false) {
+  const backup = join(backupDir, `oms-pstack.saved-${randomUUID()}`);
+  function save(at, source, dest) {
+    const actual = lstatSync(at);
+    const expected = stat(source);
+    if (actual.isFile() && expected?.isFile() && (!saveEdits || readFileSync(at).equals(readFileSync(source)))) return;
+    if (actual.isDirectory() && expected?.isDirectory()) {
+      for (const name of readdirSync(at)) save(join(at, name), join(source, name), join(dest, name));
+    } else {
+      mkdirSync(dirname(dest), { recursive: true, mode: 0o700 });
+      cpSync(at, dest, { recursive: true, verbatimSymlinks: true });
+    }
+  }
+  save(path, realpathSync(pluginRoot), backup);
+  if (stat(backup)) steps.push(`saved unrecognized files from ${path} in ${backup}`);
+}
+
+export function replaceTree(fresh, path, beforeReplace = () => {}) {
+  const old = stat(path) ? tempBeside(path) : undefined;
+  if (old) renameSync(path, old);
+  try {
+    if (old) beforeReplace(old);
+    renameSync(fresh, path);
+  } catch (error) {
+    if (old) renameSync(old, path);
+    throw error;
+  }
+  if (old) rmSync(old, { recursive: true, force: true });
+}
+
+export function copyRelease(pluginRoot, dest) {
+  cpSync(realpathSync(pluginRoot), dest, {
+    recursive: true, verbatimSymlinks: true,
+    filter: (src) => {
+      if (basename(src) === "node_modules") return false;
+      if (lstatSync(src).isSymbolicLink()) throw new Error(`unverified link at ${src}`);
+      return true;
+    },
+  });
+}
+
+export function swapInCopy(pluginRoot, path, fill = () => {}, beforeReplace) {
   mkdirSync(dirname(path), { recursive: true });
   const fresh = tempBeside(path);
-  cpSync(realpathSync(pluginRoot), fresh, { recursive: true });
-  fill(fresh);
-  const old = lstatSync(path, { throwIfNoEntry: false }) ? tempBeside(path) : undefined;
-  if (old) renameSync(path, old);
-  renameSync(fresh, path);
-  if (old) rmSync(old, { recursive: true, force: true });
+  try {
+    copyRelease(pluginRoot, fresh);
+    fill(fresh);
+    replaceTree(fresh, path, beforeReplace);
+  } finally {
+    rmSync(fresh, { recursive: true, force: true });
+  }
 }
 
 // A crash between the write and the rename leaves the old file whole. The

@@ -2,18 +2,18 @@
 // t3-pstack's installer. `install`, or `update`, the same command, brings
 // every Claude Code, Codex, and Kiro home T3 can run, and the profile of each
 // Antigravity instance T3 runs, to this package's version of t3-pstack, pins each Codex home's marketplace to that version's tag, trusts
-// the Codex session-start hook, and moves the model sheet to its one path per
+// the Codex SessionStart and PreToolUse hooks, and moves the model sheet to its one path per
 // machine. Each step converges, so a second run changes nothing. `doctor`
 // checks the same homes and writes nothing itself, though the Codex app-server
 // it starts refreshes a Git marketplace, as any T3 Codex thread does. Both
 // exit 1 when a check fails.
 //
-// Each home's t3-pstack marketplace must come from chhoumann/t3-pstack or
+// Each home's oms marketplace must come from williamwue/oh-my-stack or
 // from this run's --source, which defaults to the repository npx fetched this
 // installer from. A home whose marketplace has another source, such as a
 // local --source from an earlier run, gets nothing installed and no hook
 // trusted, and doctor fails it with that source. A run never switches a
-// home's source: one from chhoumann/t3-pstack stays on it under another
+// home's source: one from williamwue/oh-my-stack stays on it under another
 // --source, and doctor warns with the commands that switch it.
 //
 // The pin is the `ref` of a Codex home's Git marketplace, the tag v<version>.
@@ -26,12 +26,12 @@
 // when `update` runs.
 //
 //   npx -y oh-my-stack@latest <install|update|doctor>
-//     --source <owner/repo|git URL|dir>   marketplace source, default the repo npx ran, else chhoumann/t3-pstack
+//     --source <owner/repo|git URL|dir>   marketplace source, default the repo npx ran, else williamwue/oh-my-stack
 //     --claude-home <dir>, --codex-home <dir>, --kiro-home <dir>   more homes, repeatable
 //     --catalog <file>   an orchestrator_capabilities dump to check the sheet's targets against
 //     --json
 // Node 20 or later, no dependencies.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, realpathSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,7 +39,7 @@ import { parseArgs } from "node:util";
 
 import { doctorAntigravity, installAntigravity } from "./install/antigravity.mjs";
 import { doctorClaude, installClaude } from "./install/claude.mjs";
-import { doctorCodex, installCodex } from "./install/codex.mjs";
+import { doctorCodex, installCodex, releaseDigest } from "./install/codex.mjs";
 import { check, hasCli, HOME_REPO, installHint, npxOrigin, parseSource, readJson } from "./install/common.mjs";
 import { discoverHomes } from "./install/homes.mjs";
 import { doctorKiro, installKiro } from "./install/kiro.mjs";
@@ -69,10 +69,12 @@ function pluginFacts(root) {
   const plugin = join(root, "plugins/pstack");
   const { roles, tiers, retired } = readJson(join(plugin, "models.t3.json"));
   const hooks = readJson(join(plugin, ".codex-plugin/plugin.json")).hooks.replace(/^\.\//, "");
+  const version = readJson(join(plugin, ".claude-plugin/plugin.json")).version;
+  if (typeof version !== "string" || !/^[0-9][0-9A-Za-z.+-]*$/.test(version)) throw new Error("invalid plugin version");
   const skills = readdirSync(join(plugin, "skills"), { withFileTypes: true }).filter((entry) => entry.isDirectory());
   return {
     pluginRoot: plugin,
-    version: readJson(join(plugin, ".claude-plugin/plugin.json")).version,
+    version,
     skills: new Map(skills.map(({ name }) => [name, readFileSync(join(plugin, "skills", name, "SKILL.md"), "utf8")])),
     codexHook: { path: hooks, sha256: readJson(join(root, FROZEN_HOOKS))[`plugins/pstack/${hooks}`].sha256 },
     roles,
@@ -113,12 +115,12 @@ async function run(argv, env, home) {
   });
   const catalog = values.catalog ? readJson(values.catalog) : null;
 
-  const secretChecks = settings.secrets.map((from) =>
+  const secretChecks = settings.secrets.map(({ from, variable, harness }) =>
     check(
       from,
       false,
-      "its KIRO_HOME is a secret, which the installer cannot read, so it skipped that instance",
-      `${hint} with \`--kiro-home <dir>\`, naming the directory that KIRO_HOME holds`,
+      `its ${variable} is a secret, which the installer cannot read, so it skipped that instance`,
+      `${hint} with \`--${harness}-home <dir>\`, naming the directory that ${variable} holds`,
       true,
     ),
   );
@@ -127,6 +129,11 @@ async function run(argv, env, home) {
     const harness = HARNESSES[target.harness];
     const row = { harness: target.harness, dir: target.dir, from: target.from, steps: [], checks: [] };
     report.homes.push(row);
+    if (target.partialShadow) {
+      row.checks.push(check("shadow", false, `${target.dir} shares only config.toml or plugins with ${target.partialShadow}`,
+        "share both paths or give the shadow its own configuration and plugins"));
+      continue;
+    }
     if (target.bin !== null && !hasCli(target.bin)) {
       row.checks.push(check("CLI", false, `${target.bin} not found, so this home was skipped`, `install ${harness.name} if T3 runs it`, true));
       continue;
@@ -136,6 +143,7 @@ async function run(argv, env, home) {
       continue;
     }
     try {
+      if (target.harness === "codex") context.digest ??= releaseDigest(realpathSync(facts.pluginRoot), true);
       if (command !== "doctor") row.steps = await harness.install(target, context);
       row.checks.push(...(await harness.doctor(target, context)));
     } catch (err) {
@@ -143,14 +151,18 @@ async function run(argv, env, home) {
     }
   }
   const sheet = sheetPath(env, home);
-  const sheetHomes = homes.filter((target) => SHEET_HARNESSES.has(target.harness));
+  const sheetHomes = homes.filter((target) => !target.partialShadow && SHEET_HARNESSES.has(target.harness));
   report.sheet = { path: sheet, steps: [], checks: [] };
   try {
     if (command !== "doctor") report.sheet.steps = moveSheet(sheet, sheetHomes);
   } catch (err) {
     report.sheet.checks.push(check("move", false, err.message, hint));
   }
-  report.sheet.checks.push(...doctorSheet(sheet, sheetHomes, { catalog, roles: facts.roles, tiers: facts.tiers, retired: facts.retired, hint }));
+  try {
+    report.sheet.checks.push(...doctorSheet(sheet, sheetHomes, { catalog, roles: facts.roles, tiers: facts.tiers, retired: facts.retired, hint }));
+  } catch (err) {
+    report.sheet.checks.push(check("model sheet", false, err.message, hint));
+  }
   const all = [...secretChecks, ...report.homes.flatMap((row) => row.checks), ...report.sheet.checks];
   report.failed = all.filter((c) => !c.ok && !c.warn).length;
   report.warnings = all.filter((c) => !c.ok && c.warn).length;

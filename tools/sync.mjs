@@ -208,17 +208,23 @@ export function parseForks(registry, components) {
   }
   return Object.fromEntries(
     Object.entries(registry).map(([component, entries]) => {
+      // OMS patches the whole pstack-claude repo separately. Its hooks and
+      // tooling have no corresponding path in the Cursor component sync.
+      const port = component === "pstack-claude";
       const spec = components[component];
-      if (!spec) throw new Error(`forks.json: unknown component "${component}"`);
+      if (!port && !spec) throw new Error(`forks.json: unknown component "${component}"`);
       if (!isObject(entries)) {
         throw new Error(`forks.json ${component}: must be an object`);
       }
-      const prefix = `${spec.localPath}/`;
+      const prefix = port ? "" : `${spec.localPath}/`;
       const forks = new Map();
       for (const [path, entry] of Object.entries(entries)) {
         const fail = (message) => {
           throw new Error(`forks.json ${component} "${path}": ${message}`);
         };
+        if (port && (/[\\:]/.test(path) || path.split("/").some((part) => !part || part === "." || part === ".."))) {
+          fail("expected a repo-relative file path");
+        }
         if (!path.startsWith(prefix)) fail(`not under ${spec.localPath}`);
         if (!isObject(entry)) fail("must be an object");
         const unknown = Object.keys(entry).filter((field) => !FORK_FIELDS.includes(field));

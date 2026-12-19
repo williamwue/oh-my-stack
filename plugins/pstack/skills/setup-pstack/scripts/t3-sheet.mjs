@@ -13,6 +13,16 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+export function readSheet(path) {
+  const bytes = readFileSync(path);
+  if (bytes[0] !== 0xff || bytes[1] !== 0xfe) return bytes.toString("utf8");
+  try {
+    return new TextDecoder("utf-16le", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    throw new Error(`${path}: invalid UTF-16LE model sheet`);
+  }
+}
+
 const INHERIT = ["inherit-parent", "auto"];
 const HOOK_VALUES = ["on", "off"];
 export const SHEET_DEFAULTS = 6;
@@ -440,8 +450,8 @@ if (invoked === fileURLToPath(import.meta.url)) {
     const models = JSON.parse(readFileSync(new URL("../../../models.t3.json", import.meta.url), "utf8"));
     const catalog = JSON.parse(readFileSync(candidate ? candidateCatalog : catalogPath, "utf8"));
     const sheet = candidate
-      ? candidateSheet(models, { budget, catalog, current: currentPath ? readFileSync(currentPath, "utf8") : "", report: console.error })
-      : readFileSync(sheetPath, "utf8");
+      ? candidateSheet(models, { budget, catalog, current: currentPath ? readSheet(currentPath) : "", report: console.error })
+      : readSheet(sheetPath);
     const problems = checkSheet(parseSheet(sheet), { ...models, defaults: models.tiers, catalog });
     if (candidate) process.stdout.write(sheet);
     for (const problem of problems) (candidate ? console.error : console.log)(problem);

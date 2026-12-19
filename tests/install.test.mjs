@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 
 import { doctorAntigravity, installAntigravity } from "../tools/install/antigravity.mjs";
 import { doctorClaude, installClaude, syncScopedRecords } from "../tools/install/claude.mjs";
-import { AppServer, pinCheck } from "../tools/install/codex.mjs";
+import { AppServer, pinCheck, releaseDigest } from "../tools/install/codex.mjs";
 import { npxOrigin, parseSource, writeAtomic } from "../tools/install/common.mjs";
 import { antigravityProfile, discoverHomes } from "../tools/install/homes.mjs";
 import { doctorKiro, installKiro } from "../tools/install/kiro.mjs";
@@ -791,7 +791,10 @@ describe("Antigravity", () => {
     writeJson(join(installedAt(home), ".antigravity-plugin/plugin.json"), { name: "pstack", version: "2.3.0" });
     writeFileSync(join(installedAt(home), "dropped.md"), "gone in this release\n");
     expect(doctorAntigravity(home, agy)[0]).toEqual({ name: "installed", ok: false, detail: `2.3.0, expected ${shipped}`, fix: FIX });
-    expect(installAntigravity(home, agy)).toEqual([`updated 2.3.0 to ${shipped}`]);
+    const steps = installAntigravity(home, agy);
+    expect(steps).toContain(`updated 2.3.0 to ${shipped}`);
+    const backup = readdirSync(join(home.dir, "config")).find((name) => name.startsWith("oms-pstack.saved-"));
+    expect(readFileSync(join(home.dir, "config", backup, "dropped.md"), "utf8")).toBe("gone in this release\n");
     expect(existsSync(join(installedAt(home), "dropped.md"))).toBe(false);
     expect(readdirSync(join(home.dir, "config/plugins"))).toEqual(["pstack"]);
   });
@@ -799,7 +802,7 @@ describe("Antigravity", () => {
   test("migrates a legacy t3-pstack directory to pstack and flags it in doctor until removed", () => {
     const home = antigravityHome();
     const legacy = join(home.dir, "config/plugins/t3-pstack");
-    writeJson(join(legacy, ".antigravity-plugin/plugin.json"), { name: "pstack", version: shipped });
+    cpSync(pluginRoot, legacy, { recursive: true, filter: (src) => !src.includes("node_modules") });
     expect(doctorAntigravity(home, agy)).toEqual([
       { name: "installed", ok: false, detail: "not installed", fix: FIX },
       { name: "enabled", ok: true, detail: "yes" },
@@ -1362,9 +1365,9 @@ describe("OpenCode", () => {
     const dir = tmp();
     const linkedSource = join(tmp(), "plugin-link");
     symlinkSync(pluginRoot, linkedSource);
-    mkdirSync(join(dir, "t3-pstack"), { recursive: true });
+    cpSync(pluginRoot, join(dir, "t3-pstack"), { recursive: true });
     mkdirSync(join(dir, "plugins"), { recursive: true });
-    writeFileSync(join(dir, "plugins/t3-pstack.js"), "// legacy\n");
+    writeFileSync(join(dir, "plugins/t3-pstack.js"), entryFile(join(dir, "t3-pstack")));
     const home = { harness: "opencode", dir, from: ["default"], bin: "opencode" };
     const opts = { pluginRoot: linkedSource, version, skills, hint: "rerun install" };
 
@@ -1378,5 +1381,182 @@ describe("OpenCode", () => {
     expect(existsSync(join(dir, "plugins/t3-pstack.js"))).toBe(false);
     expect(doctorOpenCode(home, opts).every((c) => c.ok)).toBe(true);
     expect(installOpenCode(home, opts)).toEqual([]);
+  });
+});
+
+describe("installer input boundaries", () => {
+  test("Codex decodes complete lines, including split UTF-8 and adjacent notifications", async () => {
+    const dir = tmp();
+    const bin = join(dir, "codex");
+    writeFileSync(bin, "#!/bin/sh\nexec cat >/dev/null\n", { mode: 0o755 });
+    const server = new AppServer({ dir, bin });
+    try {
+      const reply = server.request("plugin/list", {});
+      const line = Buffer.from('{"id":1,"result":"插件"}\n{"method":"ready"}\n');
+      const split = line.indexOf("插") + 1;
+      server.proc.stdout.emit("data", line.subarray(0, split));
+      server.proc.stdout.emit("data", line.subarray(split));
+      expect(await reply).toBe("插件");
+      expect(server.notifications).toEqual([{ method: "ready" }]);
+    } finally {
+      server.close();
+    }
+  });
+
+  test("rejects credential-bearing input before rendering a command or report", () => {
+    for (const source of ["https://demo:PRIVATE@host/repo", "https://host/repo?PRIVATE", "user:PRIVATE@host:repo", "ssh://PRIVATE@host/repo"]) {
+      expect(() => parseSource(source, tmp())).toThrow("credential-free");
+    }
+  });
+
+  test("marketplace diagnostics omit credentials and opaque settings", () => {
+    const { dir } = claudeHome();
+    const path = join(dir, "settings.json");
+    const settings = JSON.parse(readFileSync(path, "utf8"));
+    for (const source of [{ source: "git", url: "https://PRIVATE@host/fork?token=PRIVATE" }, { source: "other", token: "PRIVATE" }]) {
+      settings.extraKnownMarketplaces.oms.source = source;
+      writeJson(path, settings);
+      const result = doctorClaude({ dir }, context)[0];
+      expect(result.ok).toBe(false);
+      expect(JSON.stringify(result)).not.toContain("PRIVATE");
+    }
+  });
+});
+
+describe("managed plugin copies", () => {
+  test("unknown legacy OpenCode files survive an update", () => {
+    const dir = tmp();
+    writeJson(join(dir, "t3-pstack/personal.json"), {});
+    mkdirSync(join(dir, "plugins"));
+    const loader = join(dir, "plugins/t3-pstack.js");
+    writeFileSync(loader, "// mine");
+    expect(() => installOpenCode({ dir }, agy)).toThrow("unrecognized");
+    expect(readFileSync(loader, "utf8")).toBe("// mine");
+    expect(existsSync(join(dir, "t3-pstack/personal.json"))).toBe(true);
+  });
+
+  test("an OpenCode loader link cannot overwrite its target", () => {
+    const dir = tmp();
+    mkdirSync(join(dir, "plugins"));
+    writeFileSync(join(dir, "mine"), "mine");
+    symlinkSync(join(dir, "mine"), join(dir, "plugins/pstack.js"));
+    expect(() => installOpenCode({ dir }, agy)).toThrow("unrecognized");
+    expect(readFileSync(join(dir, "mine"), "utf8")).toBe("mine");
+  });
+
+  test("a foreign Antigravity folder stays in place", () => {
+    const home = antigravityHome();
+    writeJson(join(installedAt(home), "personal.json"), {});
+    expect(() => installAntigravity(home, agy)).toThrow("unrecognized");
+    expect(existsSync(join(installedAt(home), "personal.json"))).toBe(true);
+  });
+
+  test("failed publication puts the previous tree back", async () => {
+    const { swapInCopy } = await import("../tools/install/common.mjs");
+    const path = join(tmp(), "plugin");
+    writeJson(join(path, "personal.json"), {});
+    expect(() => swapInCopy(tmp(), path, (fresh) => rmSync(fresh, { recursive: true }))).toThrow();
+    expect(existsSync(join(path, "personal.json"))).toBe(true);
+  });
+});
+
+test("the Codex digest covers paths and bytes and rejects links in the cache", () => {
+  const dir = tmp();
+  writeFileSync(join(dir, "a"), "one");
+  const original = releaseDigest(dir);
+  writeFileSync(join(dir, "a"), "two");
+  expect(releaseDigest(dir)).not.toBe(original);
+  rmSync(join(dir, "a"));
+  writeFileSync(join(dir, "b"), "one");
+  expect(releaseDigest(dir)).not.toBe(original);
+  symlinkSync(join(dir, "b"), join(dir, "a"));
+  expect(() => releaseDigest(dir)).toThrow("unverified link");
+});
+
+describe("T3 shadow homes", () => {
+  test("distinguishes private, partially shared and fully shared Codex homes", () => {
+    const home = tmp();
+    const base = join(home, ".codex");
+    const shadow = join(home, "shadow");
+    writeJson(join(home, ".t3/userdata/settings.json"), {
+      providerInstances: { codex: { driver: "codex", config: { shadowHomePath: shadow } } },
+    });
+    mkdirSync(base);
+    mkdirSync(shadow);
+    for (const dir of [base, shadow]) writeFileSync(join(dir, "config.toml"), "");
+    const find = () => discoverHomes({ home, env: {} }).homes.find((h) => h.dir === shadow);
+    expect(find()?.harness).toBe("codex");
+    expect(find()?.partialShadow).toBeUndefined();
+    symlinkSync(join(base, "plugins"), join(shadow, "plugins"));
+    expect(find()?.partialShadow).toBe(base);
+    rmSync(join(shadow, "config.toml"));
+    symlinkSync(join(base, "config.toml"), join(shadow, "config.toml"));
+    expect(find()).toBeUndefined();
+  });
+});
+
+test.skipIf(process.env.OMS_CODEX_LOCAL_TEST !== "1")("isolated Codex verifies both hooks and repairs changed content without a turn", () => {
+  const home = tmp();
+  const bin = join(home, "bin");
+  mkdirSync(bin);
+  symlinkSync(Bun.which("codex"), join(bin, "codex"));
+  const source = join(home, "release");
+  for (const name of [".agents/plugins", "plugins/pstack", "tools/frozen-hooks.json"]) {
+    cpSync(join(repoRoot, name), join(source, name), { recursive: true, filter: (src) => !src.includes("node_modules") });
+  }
+  const run = (command) => {
+    const r = spawnSync(process.execPath, [join(repoRoot, "tools/install.mjs"), command, "--source", source, "--json"], {
+      cwd: home, env: { HOME: home, USERPROFILE: home, PATH: bin }, encoding: "utf8",
+    });
+    const report = JSON.parse(r.stdout);
+    const row = report.homes.find((h) => h.harness === "codex");
+    return { status: r.status, ...row };
+  };
+  const first = run("install");
+  expect(first.status, JSON.stringify(first)).toBe(0);
+  for (const event of ["pre_tool_use", "session_start"]) expect(first.steps.some((s) => s.includes("trusted hook") && s.includes(event))).toBe(true);
+  const cached = join(home, ".codex/plugins/cache/oms/pstack", shipped);
+  const script = "hooks/codex-pre-tool-use.sh";
+  const original = readFileSync(join(cached, script));
+  writeFileSync(join(cached, script), "modified");
+  writeFileSync(join(cached, "../.metadata"), "keep");
+  const doctor = run("doctor");
+  expect(doctor.checks.find((c) => c.name === "installed").ok).toBe(false);
+  expect(run("update").status).toBe(0);
+  expect(readFileSync(join(cached, script))).toEqual(original);
+  expect(readFileSync(join(cached, "../.metadata"), "utf8")).toBe("keep");
+  const plugins = join(home, ".codex/plugins");
+  const saved = readdirSync(plugins).find((name) => name.startsWith("oms-pstack.saved-"));
+  expect(readFileSync(join(plugins, saved, script), "utf8")).toBe("modified");
+  expect(run("update").steps).toEqual([]);
+  writeFileSync(join(source, "plugins/pstack/hooks/codex-hooks.json"), "{}");
+  expect(run("update").status).toBe(1);
+  expect(readFileSync(join(cached, "hooks/codex-hooks.json"))).toEqual(readFileSync(join(pluginRoot, "hooks/codex-hooks.json")));
+}, 60000);
+
+describe("T3 settings and Windows sheets", () => {
+  test("sensitive instance paths neither fall back to the default nor appear in reports", () => {
+    const home = tmp();
+    const instances = {};
+    for (const [driver, name] of [["codex", "CODEX_HOME"], ["claudeAgent", "CLAUDE_CONFIG_DIR"], ["kiro", "KIRO_HOME"]]) {
+      instances[driver] = { driver, environment: [{ name, value: join(home, "PRIVATE"), sensitive: true }] };
+    }
+    writeJson(join(home, ".t3/userdata/settings.json"), { providerInstances: instances });
+    const result = discoverHomes({ env: {}, home });
+    expect(JSON.stringify(result)).not.toContain("PRIVATE");
+    expect(result.settings.secrets).toHaveLength(3);
+    expect(result.homes.flatMap((h) => h.from)).toEqual(["default", "default", "default"]);
+  });
+
+  test("doctor reads PowerShell UTF-16LE without rewriting model sheets and flags directory paths", () => {
+    const sheet = join(tmp(), "models.md");
+    const bytes = Buffer.from("\uFEFFsession hook: off\r\n", "utf16le");
+    writeFileSync(sheet, bytes);
+    const inspect = () => doctorSheet(sheet, [], { roles, tiers, hint: FIX })[0];
+    expect(inspect().ok).toBe(true);
+    expect(readFileSync(sheet)).toEqual(bytes);
+    rmSync(sheet);
+    mkdirSync(sheet);
+    expect(inspect().ok).toBe(false);
   });
 });

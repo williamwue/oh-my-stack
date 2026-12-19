@@ -5,11 +5,11 @@
 // <config>/plugins/pstack.js, which re-exports the copy's opencode/index.js.
 // That module adds the skills and routing text for standalone OpenCode and
 // injects OMS's T3 model context when T3's orchestration heading is present.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { check, pluginIntact, readJson, swapInCopy } from "./common.mjs";
+import { check, managedCopy, preserveExtras, pluginIntact, readJson, swapInCopy } from "./common.mjs";
 
 const MANIFEST = ".claude-plugin/plugin.json";
 const PLUGIN_FILES = [
@@ -34,23 +34,37 @@ const entryLoads = (home) => existsSync(entryPath(home)) && readFileSync(entryPa
 
 export function installOpenCode(home, { pluginRoot, version, skills }) {
   const path = copyPath(home);
-  if (!ours(path)) return [];
+  managedCopy(path, pluginRoot);
+  const legacy = legacyCopyPath(home);
+  const hasLegacy = managedCopy(legacy, pluginRoot, true);
+  const oldEntry = legacyEntryPath(home);
+  const former = `export { default } from ${JSON.stringify(pathToFileURL(join(legacy, "hooks/opencode.mjs")).href)};\n`;
+  for (const [entry, allowed] of [[entryPath(home), [entryFile(path)]], [oldEntry, [entryFile(legacy), former]]]) {
+    const stat = lstatSync(entry, { throwIfNoEntry: false });
+    if (stat && (!stat.isFile() || !allowed.includes(readFileSync(entry, "utf8")))) {
+      throw new Error(`unrecognized OpenCode loader at ${entry}. Review and move it aside before updating`);
+    }
+  }
   const before = manifestOf(path)?.version;
   const steps = [];
   if (before !== version || !intact(path, { pluginRoot, skills })) {
-    swapInCopy(pluginRoot, path);
+    swapInCopy(pluginRoot, path, undefined, (old) => {
+      managedCopy(old, pluginRoot);
+      preserveExtras(old, pluginRoot, dirname(home.dir), steps);
+    });
     steps.push(before === undefined ? `installed ${version}` : before === version ? `reinstalled ${version}, whose files were missing or changed` : `updated ${before} to ${version}`);
   }
   if (!entryLoads(home)) {
     mkdirSync(dirname(entryPath(home)), { recursive: true });
-    writeFileSync(entryPath(home), entryFile(path));
+    writeFileSync(entryPath(home), entryFile(path), { flag: "wx" });
     steps.push(`wrote ${entryPath(home)}`);
   }
   if (existsSync(legacyEntryPath(home))) {
     rmSync(legacyEntryPath(home), { force: true });
     steps.push(`removed legacy ${legacyEntryPath(home)}`);
   }
-  if (existsSync(legacyCopyPath(home))) {
+  if (hasLegacy) {
+    preserveExtras(legacy, pluginRoot, dirname(home.dir), steps);
     rmSync(legacyCopyPath(home), { recursive: true, force: true });
     steps.push(`removed legacy ${legacyCopyPath(home)}`);
   }

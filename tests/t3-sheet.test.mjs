@@ -325,6 +325,17 @@ describe("t3-sheet.mjs CLI", () => {
     }
   }, CLI_TIMEOUT);
 
+  test("validates a PowerShell sheet and retains its choices in a candidate", () => {
+    const value = "bug-fix: grok/grok-4.7 reasoningEffort=xhigh";
+    const bytes = Buffer.from("\uFEFF" + value + "\r\n", "utf16le");
+    expect(run(script, bytes).status).toBe(0);
+    writeFileSync(current, bytes);
+    const result = spawnSync("node", [script, "--candidate", "small", catalogPath, current], { encoding: "utf8" });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain(value);
+    expect(readFileSync(current)).toEqual(bytes);
+  }, CLI_TIMEOUT);
+
   test("exits 0 on a sheet that dispatches", () => {
     expect(run(script, "bug-fix: grok/grok-4.7 reasoningEffort=xhigh\n").status).toBe(0);
   }, CLI_TIMEOUT);
