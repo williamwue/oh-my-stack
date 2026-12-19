@@ -15,13 +15,16 @@ OMS 只发布一个插件 `pstack@oms`。它由两个开源项目重新组合而
 
 ### T3 Code
 
-先安装并登录 T3 要使用的 Claude Code、Codex 或 Antigravity 后端，再运行：
+OMS 3.4.0 通过 [GitHub Releases](https://github.com/williamwue/oh-my-stack/releases) 分发。请安装 Git 和 Node.js 20 或更高版本，并登录 T3 要使用的后端。在一个没有同名目录的位置运行以下命令。
 
 ```sh
-npx -y oh-my-stack@latest install
+git clone --depth 1 --branch v3.4.0 https://github.com/williamwue/oh-my-stack.git oh-my-stack-3.4.0
+cd oh-my-stack-3.4.0
+node tools/install.mjs install --source williamwue/oh-my-stack
+node tools/install.mjs doctor --source williamwue/oh-my-stack
 ```
 
-安装器以 npm 包 `oh-my-stack` 发布，需要 Node 20 或更高版本。带上 `@latest`，npx 才不会复用缓存里的旧版本。要运行某个版本的安装器，写出版本号，例如 `npx -y oh-my-stack@3.0.6 doctor`。旧命令 `npx -y github:williamwue/oh-my-stack` 在 npm 12 下需要加 `--allow-git=all`。
+若诊断提示使用 `npx -y oh-my-stack@latest install`，请使用上面的 `node tools/install.mjs install` 命令，并保留原有的 `--source` 参数。此版本未发布到 npm。
 
 安装器会找出 T3 管理的每个 Claude Code、Codex 和 Antigravity 实例，把 `pstack@oms` 装进去。它还会把 Codex marketplace 固定到当前发布 tag，在验证插件内容后信任 Codex 的 `SessionStart` 和 `PreToolUse` Hook，并把模型表迁移到 `~/.config/t3-pstack/models.md`。重复运行不会产生额外改动。`update` 与 `install` 相同，`doctor` 只做检查、不写入。用 `--source <目录>` 可以从本地检出安装。
 
@@ -51,7 +54,7 @@ codex plugin add pstack@oms
 
 ## 更新与卸载
 
-T3 后端运行 `npx -y oh-my-stack@latest update`。独立宿主使用原生命令，例如 `claude plugin update pstack@oms`。不要照抄上游文档中的 `pstack@pstack-claude`。
+升级 T3 后端时，按[安装步骤](#install)下载目标版本，在新目录中运行 `node tools/install.mjs update --source williamwue/oh-my-stack`，再运行 `doctor` 检查结果。独立宿主使用原生命令，例如 `claude plugin update pstack@oms`。不要照抄上游文档中的 `pstack@pstack-claude`。
 
 OMS 不管理 AIHero、电子书或安装数据库，现有工具、文件和凭据保持原样。历史文档与书籍授权见[归档说明](docs/oms-history/README.md)。
 

@@ -1,1 +1,0 @@
-Honor `session hook: off` in the T3 model sheet across Codex, Claude Code, Antigravity and both OpenCode adapters. Standalone sessions keep their own settings. Antigravity still receives checked native model choices.
