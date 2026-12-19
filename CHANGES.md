@@ -2,6 +2,28 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## 3.4.0 - Safer upgrades, consistent T3 routing and UI verification
+
+Merge [pstack-claude v1.0.0](https://github.com/michael-denyer/pstack-claude/compare/v0.9.185...v1.0.0), which carries 0.9.186–0.9.188 and a 1.0.0 version bump with no behavior change.
+
+- Claude Code: an `orca seats:` line in the model sheet adds panel members from other harnesses when the session runs in Orca. The SessionStart hook prints the Orca notice before OMS's T3 model table.
+- OMP: a `poteto-agent` call without a model is refused when the sheet saves concrete role selectors.
+- Pi: Rex and Orca tabs wait for Pi to finish the agent run before closing.
+- OpenCode: routing survives a denied or replaced pstack skill. OMS keeps its T3 model injection after the router check.
+- `statechart`: the Lean extractor kills its process group on abort, and case tags or toolchains named after `Object.prototype` members pass through correctly.
+- Restore the upstream Claude Code display name `pstack (Claude Code port)`. The plugin ID remains `pstack`.
+
+Adapt installer fixes from [t3-pstack v3.1.2](https://github.com/chhoumann/t3-pstack/compare/v2.11.1...v3.1.2) while keeping OMS available in standalone hosts and T3.
+
+- Codex lists local marketplaces and decodes complete JSON-RPC lines. The installer checks staged files against the release and saves extra files before changing the marketplace tag. It verifies both OMS hooks before granting trust.
+- The installer skips sensitive home paths and reports partially shared Codex homes. It rejects credentials in source URLs and removes them from marketplace diagnostics.
+- OpenCode and Antigravity preserve extra files outside plugin discovery and refuse to replace unrecognized copies. Failed directory swaps restore the previous copy.
+- Doctor and setup-pstack read PowerShell UTF-16LE model sheets without changing their encoding.
+
+Honor `session hook: off` in the T3 model sheet across Codex, Claude Code, Antigravity and both OpenCode adapters. Standalone sessions keep their own settings. Antigravity still receives checked native model choices.
+
+The existing UI driver instructions now link to a [web and Electron verification guide](plugins/pstack/skills/poteto-mode/references/ui-verification.md). It shows how to check a visible state change with Playwright, select the right Electron window, and keep test data and recordings private. Browser selection still follows the host, user and project instructions.
+
 ## 3.3.0 - Upgrade upstreams and update T3 model defaults
 
 Merge [pstack-claude v0.9.185](https://github.com/michael-denyer/pstack-claude/compare/v0.9.176...v0.9.185) for `watch-pr` cancel-in-progress race fixes, `session hook: off` role-line retention on Antigravity/Copilot/Muse, Codex interactive `create_goal` wake-up verdicts, Claude Code cloud-session REST PR creation, `log.sh` local git exclude, and OpenCode/Pi/Freehand improvements while keeping OMS's T3 model injection and `--settle` review window.
