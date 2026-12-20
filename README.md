@@ -15,11 +15,11 @@ OMS 只发布一个插件 `pstack@oms`。它由两个开源项目重新组合而
 
 ### T3 Code
 
-OMS 3.4.0 通过 [GitHub Releases](https://github.com/williamwue/oh-my-stack/releases) 分发。请安装 Git 和 Node.js 20 或更高版本，并登录 T3 要使用的后端。在一个没有同名目录的位置运行以下命令。
+OMS 3.4.1 通过 [GitHub Releases](https://github.com/williamwue/oh-my-stack/releases) 分发。请安装 Git 和 Node.js 20 或更高版本，并登录 T3 要使用的后端。在一个没有同名目录的位置运行以下命令。
 
 ```sh
-git clone --depth 1 --branch v3.4.0 https://github.com/williamwue/oh-my-stack.git oh-my-stack-3.4.0
-cd oh-my-stack-3.4.0
+git clone --depth 1 --branch v3.4.1 https://github.com/williamwue/oh-my-stack.git oh-my-stack-3.4.1
+cd oh-my-stack-3.4.1
 node tools/install.mjs install --source williamwue/oh-my-stack
 node tools/install.mjs doctor --source williamwue/oh-my-stack
 ```
