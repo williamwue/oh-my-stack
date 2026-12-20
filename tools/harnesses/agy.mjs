@@ -17,6 +17,9 @@ export function validateAgyManifest(manifest, { claude, read, statOf, checkExecu
   if (!exclude.includes("agents")) {
     throw new Error('installer/lib/harnesses.mjs: agy layout must exclude top-level "agents"');
   }
+  if (!exclude.includes("hooks/hooks.json")) {
+    throw new Error('installer/lib/harnesses.mjs: agy layout must exclude "hooks/hooks.json"');
+  }
   const at = `${PLUGIN}/.antigravity-plugin/plugin.json`;
   if (manifest.name !== claude.name) throw new Error(`${at}: name "${manifest.name}" != Claude Code manifest name "${claude.name}"`);
   if (manifest.logo && !statOf(manifest.logo)?.isFile()) throw new Error(`${at}: ${manifest.logo} is not a file in the plugin`);
@@ -28,9 +31,9 @@ export function validateAgyManifest(manifest, { claude, read, statOf, checkExecu
   if (!script?.isFile()) throw new Error(`${hooksFile}: ${agyScript} is not a file in the plugin`);
   if (checkExecutable && !(script.mode & 0o111)) throw new Error(`${hooksFile}: ${agyScript} is not executable`);
   for (const rel of [manifest.logo, "hooks.json", agyScript].filter(Boolean)) {
-    const top = rel.split("/")[0];
-    if (exclude.includes(top)) {
-      throw new Error(`${at}: required path "${rel}" sits under excluded top-level entry "${top}"`);
+    const excluded = exclude.find((path) => rel === path || rel.startsWith(`${path}/`));
+    if (excluded) {
+      throw new Error(`${at}: required path "${rel}" conflicts with excluded path "${excluded}"`);
     }
   }
 }

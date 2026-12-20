@@ -47,7 +47,7 @@ describe("validateAgyManifest", () => {
   const manifest = { name: "pstack", logo: "assets/pstack-icon.png" };
   const options = {
     claude: { name: "pstack" },
-    exclude: ["agents"],
+    exclude: ["agents", "hooks/hooks.json"],
     read: () => JSON.stringify(AGY_HOOKS),
     statOf: (rel) => [manifest.logo, "hooks/session-start.sh"].includes(rel) ? { mode: 0o755, isFile: () => true } : null,
   };
@@ -58,7 +58,10 @@ describe("validateAgyManifest", () => {
     expect(() => validateAgyManifest({ ...manifest, logo: "missing.png" }, options)).toThrow("missing.png is not a file");
     expect(() => validateAgyManifest(manifest, { ...options, read: () => "{}" })).toThrow("pstack-routing.SessionStart");
     expect(() => validateAgyManifest(manifest, { ...options, exclude: [] })).toThrow('must exclude top-level "agents"');
-    expect(() => validateAgyManifest(manifest, { ...options, exclude: ["agents", "hooks"] })).toThrow('excluded top-level entry "hooks"');
+    expect(() => validateAgyManifest(manifest, { ...options, exclude: ["agents"] })).toThrow('must exclude "hooks/hooks.json"');
+    for (const path of ["hooks", "hooks/session-start.sh", "hooks.json", manifest.logo]) {
+      expect(() => validateAgyManifest(manifest, { ...options, exclude: [...options.exclude, path] })).toThrow(`excluded path "${path}"`);
+    }
   });
 
   test("requires the hook script on every host and execute bits on POSIX", () => {

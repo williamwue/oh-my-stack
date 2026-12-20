@@ -67,7 +67,10 @@ export function installAntigravity(home, { pluginRoot, version, skills, platform
   if (before !== version || !intact(path, { pluginRoot, skills, platform })) {
     // T3 creates the profile private, and keeps it so when it starts the instance.
     mkdirSync(home.dir, { recursive: true, mode: 0o700 });
-    swapInCopy(pluginRoot, path, (fresh) => writeFileSync(join(fresh, "hooks.json"), hooksFile(platform)), (old) => {
+    swapInCopy(pluginRoot, path, (fresh) => {
+      rmSync(join(fresh, "hooks/hooks.json"), { force: true });
+      writeFileSync(join(fresh, "hooks.json"), hooksFile(platform));
+    }, (old) => {
       managedCopy(old, pluginRoot);
       preserveExtras(old, pluginRoot, backupDir, steps);
     });
