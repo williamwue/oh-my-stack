@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## 3.4.1 - Clean Antigravity hook manifests
+
+The standalone and T3 installers now omit Claude Code's `hooks/hooks.json` from Antigravity plugin copies. Antigravity reads the root `hooks.json` and previously reported the unused file during strict validation. Claude Code still receives its hook manifest.
+
 ## 3.4.0 - Safer upgrades, consistent T3 routing and UI verification
 
 Merge [pstack-claude v1.0.0](https://github.com/michael-denyer/pstack-claude/compare/v0.9.185...v1.0.0), which carries 0.9.186–0.9.188 and a 1.0.0 version bump with no behavior change.
