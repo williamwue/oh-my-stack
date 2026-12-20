@@ -14,6 +14,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -86,11 +87,12 @@ describe("registry matches the README recipes", () => {
     });
   }
 
-  test("agy stages a copy without agents before installing, and README delegates to open-pstack", () => {
+  test("agy excludes plugin agents and Claude's hook manifest, and README delegates to open-pstack", () => {
     const agy = HARNESSES.find((h) => h.id === "agy");
-    expect(agy.layout).toEqual({ exclude: ["agents"] });
+    const exclude = ["agents", "hooks/hooks.json"];
+    expect(agy.layout).toEqual({ exclude });
     expect(agy.steps(ctx)).toEqual([
-      { kind: "stage", from: PLUGIN_DIR, to: AGY_PLUGIN_DIR, exclude: ["agents"] },
+      { kind: "stage", from: PLUGIN_DIR, to: AGY_PLUGIN_DIR, exclude },
       { kind: "run", argv: ["agy", "plugin", "install", AGY_PLUGIN_DIR] },
     ]);
     const agyLines = sections["Antigravity (agy)"];
@@ -262,6 +264,20 @@ function sandbox(exitCodes = {}, extraEnv = {}) {
   return { root, home, xdg, minimax, env, open, argvs, calls, staged: join(xdg, "oh-my-stack", "pstack") };
 }
 
+function expectAgyCopy(shared) {
+  const agy = `${shared}-agy`;
+  expect(existsSync(join(agy, "agents"))).toBe(false);
+  expect(existsSync(join(agy, ".antigravity-plugin", "plugin.json"))).toBe(true);
+  expect(existsSync(join(agy, "skills", "principle-laziness-protocol", "agents", "openai.yaml"))).toBe(true);
+  expect(existsSync(join(shared, "hooks", "hooks.json"))).toBe(true);
+  expect(existsSync(join(agy, "hooks", "hooks.json"))).toBe(false);
+  expect(existsSync(join(agy, "hooks.json"))).toBe(true);
+  expect(readdirSync(join(agy, "hooks")).sort()).toEqual(
+    readdirSync(join(shared, "hooks")).filter((name) => name !== "hooks.json").sort(),
+  );
+  if (!onWindows) expect(statSync(join(agy, "hooks", "session-start.sh")).mode & 0o100).toBeTruthy();
+}
+
 describe("open-pstack CLI", () => {
   run("--yes installs into every detected harness", () => {
     const s = sandbox();
@@ -296,12 +312,7 @@ describe("open-pstack CLI", () => {
     expect(realpathSync(join(s.home, ".freehand", "skills", "poteto-mode"))).toBe(
       realpathSync(join(s.staged, "skills", "poteto-mode")),
     );
-    expect(existsSync(join(`${s.staged}-agy`, "agents"))).toBe(false);
-    expect(existsSync(join(`${s.staged}-agy`, ".antigravity-plugin", "plugin.json"))).toBe(true);
-    expect(existsSync(join(`${s.staged}-agy`, "hooks.json"))).toBe(true);
-    expect(
-      existsSync(join(`${s.staged}-agy`, "skills", "principle-laziness-protocol", "agents", "openai.yaml")),
-    ).toBe(true);
+    expectAgyCopy(s.staged);
     expect(existsSync(join(s.home, ".agents"))).toBe(false);
   });
 
@@ -360,7 +371,7 @@ describe("open-pstack CLI", () => {
     expect(r.err).toBe("");
     expect(readdirSync(join(s.home, ".agents", "skills")).sort()).toEqual(before);
     expect(readdirSync(join(s.xdg, "oh-my-stack")).sort()).toEqual(["pstack", "pstack-agy"]);
-    expect(existsSync(join(`${s.staged}-agy`, "agents"))).toBe(false);
+    expectAgyCopy(s.staged);
     expect(existsSync(join(s.staged, "skills", "poteto-mode", "SKILL.md"))).toBe(true);
     expect(r.out).toMatch(/minimax\s+skipped/);
     expect(r.out).toMatch(/skills\s+skipped/);
@@ -390,6 +401,7 @@ describe("open-pstack CLI", () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain("claude plugin install pstack@oms");
     expect(r.out).toContain(`muse plugins install ${s.staged}`);
+    expect(r.out).toContain(`stage: ${s.staged} -> ${s.staged}-agy (without agents, hooks/hooks.json)`);
     expect(s.calls()).toEqual([]);
     expect(readdirSync(s.home)).toEqual([]);
     expect(readdirSync(s.xdg)).toEqual([]);
@@ -653,7 +665,7 @@ describe("open-pstack CLI", () => {
       expect(readFileSync(join(repoRoot, "NOTICE-skills.md"), "utf8").includes(pathNote)).toBe(false);
 
       // Run the actual packed CLI into throwaway homes for Vibe (tilde VIBE_HOME,
-      // rerun convergence, relative fallback) and Antigravity (agents excluded).
+      // rerun convergence, relative fallback) and Antigravity's filtered copy.
       const packedCli = join(tarball, "bin", "open-pstack.mjs");
       const runPacked = (extraEnv, ...args) => {
         const s = sandbox({}, extraEnv);
@@ -709,10 +721,7 @@ describe("open-pstack CLI", () => {
       expect({ code: agyPacked.code, err: agyPacked.err }).toEqual({ code: 0, err: "" });
       const agyDest = `${agyPacked.s.staged}-agy`;
       expect(agyPacked.s.argvs()).toEqual([["agy", "plugin", "install", agyDest]]);
-      expect(existsSync(join(agyDest, "agents"))).toBe(false);
-      expect(existsSync(join(agyDest, ".antigravity-plugin", "plugin.json"))).toBe(true);
-      expect(existsSync(join(agyDest, "hooks.json"))).toBe(true);
-      expect(existsSync(join(agyDest, "skills", "principle-laziness-protocol", "agents", "openai.yaml"))).toBe(true);
+      expectAgyCopy(agyPacked.s.staged);
     } finally {
       rmSync(tarball, { recursive: true, force: true });
       rmSync(npmCache, { recursive: true, force: true });

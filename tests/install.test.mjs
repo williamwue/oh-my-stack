@@ -762,6 +762,7 @@ describe("Antigravity", () => {
     for (const file of [".antigravity-plugin/plugin.json", "hooks/session-start.sh", "skills/poteto-mode/SKILL.md"]) {
       expect(readFileSync(join(installedAt(home), file))).toEqual(readFileSync(join(pluginRoot, file)));
     }
+    expect(existsSync(join(installedAt(home), "hooks/hooks.json"))).toBe(false);
     expect(installAntigravity(home, agy)).toEqual([]);
     expect(readdirSync(join(home.dir, "config/plugins"))).toEqual(["pstack"]);
     expect(doctorAntigravity(home, agy)).toEqual([
@@ -789,10 +790,12 @@ describe("Antigravity", () => {
     const home = antigravityHome();
     installAntigravity(home, agy);
     writeJson(join(installedAt(home), ".antigravity-plugin/plugin.json"), { name: "pstack", version: "2.3.0" });
+    cpSync(join(pluginRoot, "hooks/hooks.json"), join(installedAt(home), "hooks/hooks.json"));
     writeFileSync(join(installedAt(home), "dropped.md"), "gone in this release\n");
     expect(doctorAntigravity(home, agy)[0]).toEqual({ name: "installed", ok: false, detail: `2.3.0, expected ${shipped}`, fix: FIX });
     const steps = installAntigravity(home, agy);
     expect(steps).toContain(`updated 2.3.0 to ${shipped}`);
+    expect(existsSync(join(installedAt(home), "hooks/hooks.json"))).toBe(false);
     const backup = readdirSync(join(home.dir, "config")).find((name) => name.startsWith("oms-pstack.saved-"));
     expect(readFileSync(join(home.dir, "config", backup, "dropped.md"), "utf8")).toBe("gone in this release\n");
     expect(existsSync(join(installedAt(home), "dropped.md"))).toBe(false);

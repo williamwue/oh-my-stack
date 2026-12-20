@@ -48,14 +48,13 @@ const running = (pid) => {
 // holds the fresh and old copies one level down, so its own root carries no
 // manifest: a harness that loads every directory in the destination's parent
 // (Vibe does) never reads a leftover from an interrupted run as a second
-// pstack. `exclude` names top-level entries only, so a nested
-// directory of the same name is still copied. `add` copies entries from the
-// source into the fresh copy after it, which is how a runtime whose manifest
-// must sit at the plugin root gets one. Returns the warnings from removing the
-// scratch directories earlier runs left.
+// pstack. `exclude` lists exact slash-separated paths relative to the plugin.
+// cpSync skips the whole tree for an excluded directory. `add` then copies
+// source entries to new locations, such as a manifest at the plugin root.
+// Returns warnings from removing scratch directories earlier runs left.
 export function stagePlugin(source, dest, { exclude = [], add = [] } = {}) {
   const keep = withoutNodeModules(source);
-  const filter = (src) => keep(src) && !exclude.includes(relative(source, src).split(sep)[0]);
+  const filter = (src) => keep(src) && !exclude.includes(relative(source, src).split(sep).join("/"));
   mkdirSync(dirname(dest), { recursive: true });
   const scratch = mkdtempSync(join(dirname(dest), `.pstack-stage-${process.pid}-${basename(dest)}-`));
   const fresh = join(scratch, "new");

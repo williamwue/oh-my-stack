@@ -1,0 +1,1 @@
+The standalone and T3 installers now omit Claude Code's `hooks/hooks.json` from Antigravity plugin copies. Antigravity reads the root `hooks.json` and previously reported the unused file during strict validation. Claude Code still receives its hook manifest.
